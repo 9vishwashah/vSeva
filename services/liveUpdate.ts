@@ -40,8 +40,11 @@ async function checkLiveUpdate(): Promise<void> {
     const info = await App.getInfo();
     if (m.minNative && Number(info.build) < m.minNative) return; // needs a Play Store update first
 
+    // Already on the phone? A downloaded bundle is 'success'; once queued with next() the updater marks it
+    // 'pending' until it is applied. Matching only 'success' downloaded the same ~2 MB zip again on every check
+    // (every 30 min while the app is in use) until the switch happened.
     const { bundles } = await CapacitorUpdater.list();
-    let bundle = bundles.find(b => b.version === m.build && b.status === 'success');
+    let bundle = bundles.find(b => b.version === m.build && (b.status === 'success' || b.status === 'pending'));
     if (!bundle) {
       bundle = await CapacitorUpdater.download({ url: new URL(m.url, BRAND.siteUrl).href, version: m.build, checksum: m.checksum });
     }

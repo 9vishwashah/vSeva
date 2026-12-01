@@ -1,0 +1,134 @@
+<!doctype html>
+<!-- Google Play + Instagram images for vSeva, in the Lekha theme.
+     store.html?f=phone|ig|tab&s=1..8   (rendered by scripts/store-images.mjs) -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: 'VS Bricolage'; font-weight: 600 900; font-stretch: 92%; src: url(../../../public/vseva-site/fonts/BricolageGrotesque.woff2) format('woff2'); }
+@font-face { font-family: 'VS Geist'; font-weight: 100 900; src: url(../../../public/vseva-site/fonts/Geist.woff2) format('woff2'); }
+@font-face { font-family: 'VS Geist Mono'; font-weight: 100 900; src: url(../../../public/vseva-site/fonts/GeistMono.woff2) format('woff2'); }
+:root { --ink: #1d1d1b; --paper: #f2eee7; --saffron: #e8730c; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; }
+body { font-family: 'VS Geist', sans-serif; color: var(--fg); background: var(--bg); position: relative; -webkit-font-smoothing: antialiased; }
+
+/* soft shapes behind the device */
+.blob { position: absolute; border-radius: 50%; background: var(--tint); pointer-events: none; }
+.steps { position: absolute; pointer-events: none; opacity: var(--steps-o, .16); }
+
+.brand { display: flex; align-items: center; gap: .32em; font-family: 'VS Bricolage'; font-weight: 800; letter-spacing: -.035em; }
+.brand .mark { width: 1.5em; height: 1.5em; border-radius: .36em; background: #fff; display: grid; place-items: center; box-shadow: 0 .08em .25em rgba(0,0,0,.12); }
+.brand .mark img { width: 82%; height: 82%; object-fit: contain; }
+.kicker { font-family: 'VS Geist Mono'; font-weight: 600; text-transform: uppercase; letter-spacing: .16em; opacity: .7; }
+h1 { font-family: 'VS Bricolage'; font-weight: 800; letter-spacing: -.04em; line-height: .94; text-wrap: balance; }
+h1 em { font-style: normal; color: var(--accent, inherit); }
+.sub { font-weight: 450; line-height: 1.3; opacity: .78; text-wrap: balance; }
+
+/* iPhone 17 Pro frame (screen sits at these offsets inside the 896 x 1832 frame) */
+.phone { position: absolute; aspect-ratio: 896 / 1832; }
+.phone::before { content: ''; position: absolute; left: 7%; right: 7%; top: 3%; bottom: 2%; border-radius: 13% / 6.5%; box-shadow: 0 50px 90px rgba(29,29,27,.32); }
+.phone .scr { position: absolute; left: 5.357%; top: 2.293%; width: 89.732%; height: 95.415%; border-radius: 11% / 5.4%; overflow: hidden; background: var(--paper); }
+.phone .scr img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.phone > .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* Android tablet: slim dark bezel + status bar */
+.tablet { position: absolute; background: #1b1b19; border-radius: 46px; padding: 20px; box-shadow: 0 50px 100px rgba(29,29,27,.3); }
+.tablet .scr { border-radius: 28px; overflow: hidden; background: var(--paper); }
+.tablet .bar { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font: 600 15px 'VS Geist'; color: var(--ink); background: var(--paper); }
+.tablet .scr img { display: block; width: 100%; }
+
+/* ---------- formats ---------- */
+.phone-f { width: 1080px; height: 1920px; }
+.phone-f .top { position: absolute; left: 0; right: 0; top: 130px; padding: 0 90px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+.phone-f .brand { font-size: 46px; margin-bottom: 54px; }
+.phone-f h1 { font-size: 104px; }
+.phone-f .sub { font-size: 40px; margin-top: 34px; max-width: 860px; }
+.phone-f .phone { width: 780px; left: 150px; top: 690px; }
+.phone-f.hero .phone { top: 760px; }
+.phone-f.hero .brand { font-size: 64px; margin-bottom: 62px; }
+.phone-f.hero h1 { font-size: 112px; }
+
+.ig-f { width: 1080px; height: 1350px; }
+.ig-f .top { position: absolute; left: 80px; right: 80px; top: 76px; }
+.ig-f .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 54px; }
+.ig-f .brand { font-size: 40px; }
+.ig-f .handle { font: 600 26px 'VS Geist Mono'; opacity: .7; }
+.ig-f h1 { font-size: 88px; max-width: 900px; }
+.ig-f .sub { font-size: 34px; margin-top: 24px; max-width: 820px; }
+.ig-f .phone { width: 640px; left: 220px; top: 610px; }
+.ig-f.hero .phone { top: 640px; }
+
+.tab-f { width: 1920px; height: 1080px; }
+.tab-f .top { position: absolute; left: 110px; top: 0; bottom: 0; width: 640px; display: flex; flex-direction: column; justify-content: center; }
+.tab-f .brand { font-size: 44px; position: absolute; top: 90px; }
+.tab-f h1 { font-size: 96px; }
+.tab-f .sub { font-size: 36px; margin-top: 30px; max-width: 600px; }
+.tab-f .tablet { width: 1320px; left: 800px; top: 140px; }
+</style></head>
+<body>
+<script>
+const q = new URLSearchParams(location.search);
+const F = q.get('f') || 'phone', N = +(q.get('s') || 1);
+const SLIDES = [
+  { bg: '#e8730c', fg: '#1d1d1b', tint: 'rgba(255,255,255,.16)', hero: true,
+    h: 'Every Vihar.<br>Every Sevak.<br>One app.', sub: 'Record, track and share your Vihar Seva.',
+    phone: '62-sevak-home', tab: 'sevak-home' },
+  { bg: '#eac119', fg: '#1d1d1b', tint: 'rgba(255,255,255,.22)', k: 'Record',
+    h: 'Record a Vihar in a minute.', sub: 'Four quick steps. The distance fills in from your routes.',
+    phone: '33-entry-step2-filled', tab: 'entry-1' },
+  { bg: '#fce2cc', fg: '#1d1d1b', tint: 'rgba(255,255,255,.4)', k: 'My Vihars',
+    h: 'All your Vihars in one place.', sub: 'Every route and kilometre, and what is waiting for approval.',
+    phone: '64-my-vihars', tab: 'my-vihars' },
+  { bg: '#9ed6df', fg: '#1d1d1b', tint: 'rgba(255,255,255,.28)', k: 'For Captains',
+    h: 'Your whole group at a glance.', sub: 'Kilometres, active Sevaks and the Group Sankalp, always up to date.',
+    phone: '10-dashboard', tab: 'dashboard' },
+  { bg: '#eaa7c7', fg: '#1d1d1b', tint: 'rgba(255,255,255,.26)', k: 'Upcoming Vihar',
+    h: 'Alert every Sevak instantly.', sub: 'Date, time and route reach every phone in the group.',
+    phone: '50-alert-vihar', tab: 'upcoming-vihar' },
+  { bg: '#245e55', fg: '#ffffff', tint: 'rgba(255,255,255,.08)', k: 'Group Analytics', accent: '#eac119',
+    h: 'See who walks <em>the most.</em>', sub: 'Top Sevaks, longest Vihars and a monthly calendar.',
+    phone: '21-group-analytics', tab: 'group-analytics' },
+  { bg: '#808bc5', fg: '#1d1d1b', tint: 'rgba(255,255,255,.2)', k: 'Contacts',
+    h: 'Every Sevak, one tap away.', sub: 'Emergency contacts, Call and WhatsApp in one list.',
+    phone: '69-sevak-contacts', tab: 'contacts' },
+  { bg: '#1d1d1b', fg: '#ffffff', tint: 'rgba(232,115,12,.16)', k: 'Share', accent: '#e8730c',
+    h: 'Share your Seva. <em>Inspire more.</em>', sub: 'Story and square cards for WhatsApp and Instagram.',
+    phone: '53-share-sheet', tab: 'share-sheet' },
+];
+const s = SLIDES[N - 1];
+document.body.style.setProperty('--bg', s.bg);
+document.body.style.setProperty('--fg', s.fg);
+document.body.style.setProperty('--tint', s.tint);
+if (s.accent) document.body.style.setProperty('--accent', s.accent);
+document.body.className = `${F}-f${s.hero ? ' hero' : ''}`;
+
+const brand = `<div class="brand"><span class="mark"><img src="../../../public/vseva-site/logo-mark-192.webp" alt=""></span>vSeva</div>`;
+const kicker = s.k ? `<p class="kicker" style="font-size:${F === 'tab' ? 22 : F === 'ig' ? 22 : 26}px; margin-bottom:${F === 'phone' ? 26 : 20}px">${s.k}</p>` : '';
+const text = `${kicker}<h1>${s.h}</h1><p class="sub">${s.sub}</p>`;
+// a trail of footsteps: the Vihar walk, drawn faintly behind the device
+const foot = (x, y, r) => `<g transform="translate(${x} ${y}) rotate(${r})"><ellipse cx="0" cy="0" rx="13" ry="22"/><circle cx="-6" cy="-31" r="5"/><circle cx="5" cy="-32" r="4.4"/></g>`;
+const trail = (w, h, pts) => `<svg class="steps" viewBox="0 0 ${w} ${h}" style="left:0;top:0;width:${w}px;height:${h}px" fill="currentColor">${pts.map((p, i) => foot(p[0] + (i % 2 ? 22 : -22), p[1], p[2])).join('')}</svg>`;
+
+let html = '';
+if (F === 'phone') {
+  html = `<div class="blob" style="width:1240px;height:1240px;left:-80px;top:${s.hero ? 900 : 840}px"></div>
+    <div class="top">${brand}${text}</div>
+    <div class="phone"><div class="scr"><img src="../app-screens/${s.phone}.jpg"></div><img class="frame" src="../../../public/vseva-site/iphone-17-pro-896.webp"></div>`;
+} else if (F === 'ig') {
+  html = `<div class="blob" style="width:1000px;height:1000px;left:40px;top:${s.hero ? 760 : 740}px"></div>
+    <div class="top"><div class="row">${brand}<span class="handle">@vseva.app</span></div>${text}</div>
+    <div class="phone"><div class="scr"><img src="../app-screens/${s.phone}.jpg"></div><img class="frame" src="../../../public/vseva-site/iphone-17-pro-896.webp"></div>`;
+} else {
+  html = `<div class="blob" style="width:1300px;height:1300px;left:760px;top:-120px"></div>
+    <div class="top">${brand}${text}</div>
+    <div class="tablet"><div class="scr"><div class="bar"><span>9:41</span><span>&#9662; &#9646;</span></div><img src="tablet/${s.tab}.jpg"></div></div>`;
+}
+document.body.insertAdjacentHTML('beforeend', html);
+// the phone starts a fixed gap under the text, so one- and two-line headlines both sit well
+const ph = document.querySelector('.phone');
+if (ph) document.fonts.ready.then(() => {
+  const end = document.querySelector('.top').getBoundingClientRect().bottom;
+  ph.style.top = Math.round(end + (F === 'ig' ? 90 : 110)) + 'px';
+  const blob = document.querySelector('.blob'); blob.style.top = Math.round(end + (F === 'ig' ? 200 : 240)) + 'px';
+});
+</script>
+</body></html>

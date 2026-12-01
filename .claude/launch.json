@@ -34,6 +34,12 @@
         "--strictPort"
       ],
       "port": 4173
+    },
+    {
+      "name": "vjas-site",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:/Users/Admin/Desktop/VISHWA/vjas-website/scripts/serve.mjs"],
+      "port": 4400
     }
   ]
 }

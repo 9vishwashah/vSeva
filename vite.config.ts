@@ -77,6 +77,9 @@ export default defineConfig(({ mode }) => {
       },
       // Raise warning threshold slightly for chunked builds
       chunkSizeWarningLimit: 600,
+      // dist/.vite/manifest.json: which file imports which. scripts/app-update-bundle.mjs reads it to leave the
+      // website-only files out of the Android live update, then deletes it (it is not served).
+      manifest: true,
     },
     plugins: [
       {
@@ -427,6 +430,7 @@ a{display:inline-block;padding:14px 28px;border-radius:999px;background:#E8730C;
           globPatterns: ['**/*.{js,css,html,png,jpg,svg,webp,woff2,webmanifest}'],
           globIgnores: [
             'vseva-site/**', 'notify/**', '*-og-preview.png', 'install.html', // the website's own files (its pages don't install the app)
+            '*-og.{png,jpg}', '*-og-*.{png,jpg}', // link-preview pictures (WhatsApp / social cards): never shown inside the app
             // Big parts most people never open (map, Excel/PDF export, fonts for PDFs, image capture, India map,
             // Super Admin, the PDF partner logo, the full-size logos): not downloaded on install. sw.js keeps each
             // one on the device the first time it is used, so it still works offline after that.

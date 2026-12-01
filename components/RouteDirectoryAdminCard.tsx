@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ExternalLink, Loader2, RefreshCw, Route } from 'lucide-react';
 import { dataService } from '../services/dataService';
 import { useToast } from '../context/ToastContext';
+import { BRAND } from '@brand';
 
 // Super Admin: publish the public Vihar route directory (vseva.vjas.in/vihar-routes and the landing page section).
 // The website only changes when this button is tapped (netlify/functions/route-directory.js).
@@ -55,7 +56,7 @@ const RouteDirectoryAdminCard: React.FC = () => {
         </div>
       </div>
       <div className="flex gap-2 shrink-0">
-        <a href="/vihar-routes" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-surface ring-1 ring-inset ring-line text-ink text-sm font-semibold hover:bg-sunken/60">
+        <a href={`${BRAND.siteUrl}/vihar-routes`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-surface ring-1 ring-inset ring-line text-ink text-sm font-semibold hover:bg-sunken/60">
           <ExternalLink size={15} /> View
         </a>
         <button type="button" onClick={refresh} disabled={busy} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-brand hover:bg-brand-600 text-ink text-sm font-semibold disabled:opacity-60">

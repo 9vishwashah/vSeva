@@ -9,7 +9,8 @@ import { clearAll as clearRequestCache, setCacheScope } from './services/request
 import { startDataSync, stopDataSync, touchDataSync } from './services/dataSync';
 import OpenedAsBanner from './components/OpenedAsBanner';
 import Login from './pages/Login';
-import Landing from '@brand/Landing';
+// The website's landing page: only for a browser visitor (never the installed or Android app), so it loads on demand
+const Landing = React.lazy(() => import('@brand/Landing'));
 import { PUBLIC_PATHS } from '@brand/publicPaths';
 import { BRAND } from '@brand';
 import BrandSplash from './components/BrandSplash';
@@ -514,7 +515,11 @@ const App: React.FC = () => {
 
   if (!user) {
     if (showLanding) {
-      return <Landing onGetStarted={() => { window.location.href = '/login'; }} />;
+      return (
+        <React.Suspense fallback={<div className="min-h-screen bg-[#F2EEE7]" />}>
+          <Landing onGetStarted={() => { window.location.href = '/login'; }} />
+        </React.Suspense>
+      );
     }
     return <Login onLoginSuccess={handleLoginSuccess} />;
   }

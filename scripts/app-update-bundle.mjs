@@ -36,9 +36,39 @@ const SKIP = [
   /^app-update\//, /^vseva-site\//, /^notify\//, /\.pdf$/i, /^gone\.txt$/, /^install\.html$/,
   /^vseva-og/, /^vseva-logo-full\.png$/, /^vseva-logo-removebg\.png$/, // website / link-preview images
   /^(sw|OneSignalSDKWorker)\.js$/, /^(_redirects|_headers|robots\.txt|sitemap\.xml)$/,
-  /^(documentation|contact|support-us)\.html$/, /-og-preview\.png$/, /^app-build\.json$/,
+  /-og-preview\.png$/, /^app-build\.json$/,
+  // The website's prerendered pages (scripts/prerender.mjs: documentation, leaderboard, vihar-routes ... and
+  // llms.txt) carry live leaderboard / route data, so they differ on almost every build. The app never opens
+  // them (its own page is app.html, added below as index.html); bundling them made the "app unchanged" check
+  // fail on website-only deploys, and every phone downloaded the whole zip again.
+  /^(?!app\.html$)[^/]+\.html$/, /^llms\.txt$/,
 ];
 const STORED = /\.(png|jpe?g|webp|gif|woff2?|zip)$/i; // already compressed
+
+// Website-only code (the landing page, the website's own pages, the code that wakes up prerendered pages) never
+// runs inside the app: the app never shows the landing page (App.tsx: standalone/native) and has no link into the
+// website's pages. Vite's manifest says which file imports which; everything the app can reach from its entry
+// without going through those three stays, the rest (landing page, India map, website pages, their images) is
+// left out. That makes the zip smaller and, more importantly, a deploy that only changes the website no longer
+// changes the app, so phones download nothing. If the manifest is missing, everything is kept, as before.
+const WEBSITE_ROOTS = /^brands\/[^/]+\/(Landing|PublicRoutes|siteClient)\.tsx$/;
+const websiteOnly = new Set();
+const viteManifest = path.join(dist, '.vite', 'manifest.json');
+if (fs.existsSync(viteManifest)) {
+  const vm = JSON.parse(fs.readFileSync(viteManifest, 'utf8'));
+  const reached = new Set();
+  const visit = (key) => {
+    if (reached.has(key) || !vm[key]) return;
+    reached.add(key);
+    for (const k of vm[key].imports || []) visit(k);
+    for (const k of vm[key].dynamicImports || []) if (!WEBSITE_ROOTS.test(k)) visit(k);
+  };
+  Object.keys(vm).filter((k) => vm[k].isEntry).forEach(visit);
+  const filesOf = (c) => [c.file, ...(c.css || []), ...(c.assets || [])];
+  const used = new Set([...reached].flatMap((k) => filesOf(vm[k])));
+  for (const c of Object.values(vm)) for (const f of filesOf(c)) if (!used.has(f)) websiteOnly.add(f);
+  fs.rmSync(path.join(dist, '.vite'), { recursive: true, force: true }); // build bookkeeping, not for the website
+}
 
 const files = {};
 const walk = (dir) => {
@@ -46,7 +76,7 @@ const walk = (dir) => {
     const full = path.join(dir, name);
     const rel = path.relative(dist, full).split(path.sep).join('/');
     if (fs.statSync(full).isDirectory()) { walk(full); continue; }
-    if (SKIP.some((re) => re.test(rel))) continue;
+    if (SKIP.some((re) => re.test(rel)) || websiteOnly.has(rel)) continue;
     files[rel] = [fs.readFileSync(full), { level: STORED.test(rel) ? 0 : 9 }];
   }
 };
