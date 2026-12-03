@@ -119,18 +119,48 @@ const placed = (r: RouteRow) => Boolean(r[6] && r[7]);
 const sortRoutes = (routes: RouteRow[]) => [...routes].sort((a, b) => Number(placed(b)) - Number(placed(a)) || b[2] - a[2]);
 const shortName = (s: string) => (s.length > 22 ? `${s.slice(0, 21)}…` : s);
 
-const TOUR_STOP_MS = 2000; // each tour stop: the camera move plus a short look
-const TOUR_FLY_MS = 900;
-// The places a group's routes reach, for framing the camera on them
-const placesOf = (routes: RouteRow[]) => {
-  const out = new Map<string, { lat: number; lng: number; name: string }>();
-  for (const r of routes) {
-    if (!r[6] || !r[7]) continue;
-    out.set(r[0], { lat: r[6][0], lng: r[6][1], name: r[0] });
-    out.set(r[1], { lat: r[7][0], lng: r[7][1], name: r[1] });
+const TOUR_FLY_MS = 3000; // the camera's move between tour stops
+const TOUR_STOP_MS = TOUR_FLY_MS + 2000; // the move, then a 2 s look
+const PETALS_MAX = 12;
+type Place = { lat: number; lng: number; name: string };
+type Seg = { n: number; a: Pt; b: Pt; acc: 'e' | 'a' | 'p'; km: number };
+// What a group's routes draw. Routes whose two places are known: from the real start to the real end. A group with
+// none placed yet (its places still to look up): its routes fan out round its dot as petals, each as long as its km
+// and named after where it goes, so every group still shows its routes (acc 'p': not the real direction).
+function layoutOf(g: Pt, routes: RouteRow[]) {
+  const places = new Map<string, Place>();
+  const segs: Seg[] = [];
+  routes.forEach((r, n) => {
+    const a = r[6], b = r[7];
+    if (!a || !b) return;
+    segs.push({ n, a: { lat: a[0], lng: a[1] }, b: { lat: b[0], lng: b[1] }, acc: a[2] === 'e' && b[2] === 'e' ? 'e' : 'a', km: r[2] });
+    places.set(r[0], { lat: a[0], lng: a[1], name: r[0] });
+    places.set(r[1], { lat: b[0], lng: b[1], name: r[1] });
+  });
+  if (!segs.length && routes.length) {
+    // the place most of its routes touch sits on the dot; each other place, once, on a petal
+    const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const count = new Map<string, number>();
+    for (const r of routes) for (const nm of [r[0], r[1]]) count.set(key(nm), (count.get(key(nm)) || 0) + 1);
+    const hub = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const petals: { n: number; name: string; km: number }[] = [];
+    const seen = new Set([hub]);
+    routes.forEach((r, n) => {
+      const other = key(r[0]) === hub ? r[1] : key(r[1]) === hub ? r[0] : r[1];
+      if (seen.has(key(other)) || petals.length >= PETALS_MAX) return;
+      seen.add(key(other));
+      petals.push({ n, name: other, km: r[2] });
+    });
+    petals.forEach((pt, k) => {
+      const ang = (k / petals.length) * Math.PI * 2;
+      const d = Math.min(14, Math.max(1.5, (pt.km || 2) * 0.6)); // km out from the dot
+      const end = { lat: g.lat + (d / 111) * Math.cos(ang), lng: g.lng + (d / (111 * Math.cos((g.lat * Math.PI) / 180))) * Math.sin(ang) };
+      segs.push({ n: pt.n, a: g, b: end, acc: 'p', km: pt.km });
+      places.set(`p|${key(pt.name)}`, { ...end, name: pt.name });
+    });
   }
-  return out;
-};
+  return { places, segs };
+}
 const framePad = (box: HTMLElement | null) =>
   // place names sit to the right of their dots, so leave room on the right for the longest ones
   (box?.clientWidth || 800) < 640 ? { top: 70, bottom: 260, left: 30, right: 90 } : { top: 80, bottom: 50, left: 380, right: 130 };
@@ -138,7 +168,10 @@ const framePad = (box: HTMLElement | null) =>
 // Downloads the basemap tiles a view will need before the camera gets there (the browser keeps them, so the map's
 // own requests are answered at once and the area names appear with the camera, not after it)
 const fetchedTiles = new Set<string>();
-function prefetchView(map: MlMap, center: Pt, zoom: number) {
+function prefetchView(map: MlMap, center: Pt, zoom: number, depth = [0, 2, 4, 6]) {
+  // the view itself, and the same spot further out: while the camera flies in, the map draws those (already here)
+  // instead of a blank page
+  for (const d of depth.slice(1)) if (zoom - d >= 3) prefetchView(map, center, zoom - d, [0]);
   const w = map.getCanvas().clientWidth, h = map.getCanvas().clientHeight;
   const mercY = (lat: number) => { const r = (lat * Math.PI) / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2; };
   const world = 512 * 2 ** zoom; // vector tiles are 512 px
@@ -215,6 +248,7 @@ const IndiaMap: React.FC = () => {
           pitchWithRotate: false,
           touchPitch: false,
           fadeDuration: 0,
+          maxTileCacheSize: 800, // keep the tour's areas once seen
         });
         map.touchZoomRotate.disableRotation();
         map.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right');
@@ -242,7 +276,7 @@ const IndiaMap: React.FC = () => {
           // found exactly, dashed when one is approximate; the hovered route on top, its km along the line
           map.addSource('sel', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
           map.addLayer({ id: 'sel-line', type: 'line', source: 'sel', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get', 'acc'], 'e']], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#e8730c', 'line-width': 2.4, 'line-opacity': 0.85 } });
-          map.addLayer({ id: 'sel-line-approx', type: 'line', source: 'sel', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get', 'acc'], 'a']], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#e8730c', 'line-width': 2, 'line-opacity': 0.7, 'line-dasharray': [1.6, 1.6] } });
+          map.addLayer({ id: 'sel-line-approx', type: 'line', source: 'sel', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['in', ['get', 'acc'], ['literal', ['a', 'p']]]], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#e8730c', 'line-width': 2, 'line-opacity': 0.7, 'line-dasharray': [1.6, 1.6] } });
           map.addLayer({ id: 'sel-hot', type: 'line', source: 'sel', filter: ['==', ['get', 'n'], -1], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#1d1d1b', 'line-width': 4.5 } });
           map.addLayer({ id: 'sel-km', type: 'symbol', source: 'sel', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'km'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-allow-overlap': false }, paint: { 'text-color': '#1d1d1b', 'text-halo-color': '#fbfaf7', 'text-halo-width': 2 } });
           map.addLayer({ id: 'sel-pt', type: 'circle', source: 'sel', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#e8730c', 'circle-stroke-width': 2.2 } });
@@ -365,7 +399,7 @@ const IndiaMap: React.FC = () => {
     const map = mapRef.current, ml = mlRef.current;
     if (!map || !ml) return null;
     const pad = framePad(boxRef.current);
-    const places = placesOf(g.routes);
+    const { places } = layoutOf(g, sortRoutes(g.routes));
     const bounds = new ml.LngLatBounds([g.lng, g.lat], [g.lng, g.lat]);
     places.forEach((p) => bounds.extend([p.lng, p.lat]));
     // no mapped places: just the group's spot, at street-ish zoom (or closer if already closer)
@@ -385,13 +419,8 @@ const IndiaMap: React.FC = () => {
     if (!ready || !map || !ml) return;
     if (!sel) { src?.setData({ type: 'FeatureCollection', features: [] }); return; }
     const features: any[] = [];
-    const places = placesOf(selRoutes);
-    selRoutes.forEach((r, n) => {
-      const a = r[6], b = r[7];
-      if (!a || !b) return;
-      const acc = a[2] === 'e' && b[2] === 'e' ? 'e' : 'a';
-      features.push({ type: 'Feature', properties: { n, acc, km: `${fmtKm(r[2])} km` }, geometry: { type: 'LineString', coordinates: arc({ lat: a[0], lng: a[1] }, { lat: b[0], lng: b[1] }, 24) } });
-    });
+    const { places, segs } = layoutOf(sel, selRoutes);
+    for (const sg of segs) features.push({ type: 'Feature', properties: { n: sg.n, acc: sg.acc, km: `${fmtKm(sg.km)} km` }, geometry: { type: 'LineString', coordinates: arc(sg.a, sg.b, 24) } });
     for (const p of places.values()) features.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } });
     src?.setData({ type: 'FeatureCollection', features });
     // each place's name next to its dot
@@ -403,7 +432,8 @@ const IndiaMap: React.FC = () => {
     }
     // frame the group and all its mapped places, leaving room for the card (quicker during the tour)
     const view = frameOf(sel);
-    if (view) map.easeTo({ ...view, duration: reduce ? 0 : touringRef.current ? TOUR_FLY_MS : 1300 });
+    // flyTo rises out and back in, through views the map already has, so it never shows a blank page on the way
+    if (view) map.flyTo({ ...view, duration: reduce ? 0 : touringRef.current ? TOUR_FLY_MS : 1600, essential: true });
   }, [ready, sel, selRoutes]);
 
   // the hovered route in the card, highlighted on the map
@@ -415,11 +445,22 @@ const IndiaMap: React.FC = () => {
   // ---------------------------------------------------------------- tour: the busiest groups, one after another
   useEffect(() => {
     if (!touring) return;
-    const stops = [...groups].sort((a, b) => b.allV - a.allV || b.routes.length - a.routes.length).slice(0, 8);
+    // groups with routes on the real map first, then groups with routes (petals), busiest first
+    const rank = (g: MapGroup) => (g.routes.some(placed) ? 2 : g.routes.length ? 1 : 0);
+    const stops = [...groups].sort((a, b) => rank(b) - rank(a) || b.allV - a.allV).slice(0, 8);
     if (!stops.length) return;
     // fetch every stop's map tiles first, so each area's names are already there when the camera arrives
     const map = mapRef.current;
-    if (map) for (const g of stops) { const v = frameOf(g); if (v) prefetchView(map, { lng: v.center[0], lat: v.center[1] }, v.zoom); }
+    if (map) {
+      const views = stops.map(frameOf);
+      views.forEach((v, k) => {
+        if (!v) return;
+        prefetchView(map, { lng: v.center[0], lat: v.center[1] }, v.zoom);
+        // halfway to the next stop, where the flight is at its highest
+        const nx = views[k + 1];
+        if (nx) prefetchView(map, { lng: (v.center[0] + nx.center[0]) / 2, lat: (v.center[1] + nx.center[1]) / 2 }, Math.max(4, Math.min(v.zoom, nx.zoom) - 5), [0, 2]);
+      });
+    }
     touringRef.current = true;
     let n = 0;
     setSel(stops[0]);
@@ -479,13 +520,13 @@ const IndiaMap: React.FC = () => {
             {listRoutes.length ? (
               <>
                 <p className="mt-4 flex items-center gap-1.5 text-[0.8rem] font-semibold text-[color:var(--ink)]">
-                  <RouteIcon size={14} /> {sel.routes.length} route{sel.routes.length === 1 ? '' : 's'} · {mappedCount} on the map
+                  <RouteIcon size={14} /> {sel.routes.length} route{sel.routes.length === 1 ? '' : 's'}{mappedCount ? ` · ${mappedCount} on the map` : ''}
                 </p>
                 <ul className="vs-map-routes" onMouseLeave={() => setHot(null)}>
                   {listRoutes.map((r, n) => {
                     const acc = !placed(r) ? 'none' : r[6]![2] === 'e' && r[7]![2] === 'e' ? 'exact' : 'approx';
                     return (
-                      <li key={n} onMouseEnter={() => setHot(placed(r) ? n : null)} className={hot === n ? 'is-hot' : ''}>
+                      <li key={n} onMouseEnter={() => setHot(placed(r) || !mappedCount ? n : null)} className={hot === n ? 'is-hot' : ''}>
                         <i className={`vs-acc vs-acc--${acc}`} title={acc === 'exact' ? 'Both places found' : acc === 'approx' ? 'Places found approximately' : 'Not on the map yet'} />
                         <span className="min-w-0 flex-1 truncate">{r[0]} → {r[1]}{r[4] ? <small> via {r[4]}</small> : null}</span>
                         <b>{fmtKm(r[2])} km</b>
