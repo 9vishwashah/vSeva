@@ -27,17 +27,30 @@ const RouteDirectoryAdminCard: React.FC = () => {
       .finally(() => setChecked(true));
   }, []);
 
+  // One refresh publishes everything and looks up a batch of new route places for the website map; while some are
+  // left (a first run, or after many new routes), it simply refreshes again, showing how many remain.
+  const [left, setLeft] = useState<number | null>(null);
   const refresh = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      const res = await dataService.refreshRouteDirectory();
+      let res = await dataService.refreshRouteDirectory();
+      let last = Infinity;
+      for (let round = 0; round < 25; round++) {
+        const remaining = Number((res.stats as any).placesLeft) || 0;
+        if (!remaining || remaining >= last) break; // done, or no progress (lookups failing): stop
+        last = remaining;
+        setLeft(remaining);
+        res = await dataService.refreshRouteDirectory();
+      }
       setInfo(res);
-      showToast(`Website updated: ${res.stats.routes} routes, ${(res.stats as any).sevaks ?? 0} Sevaks on the leaderboard`, 'success');
+      const s = res.stats as any;
+      showToast(`Website updated: ${s.routes} routes (${s.routesPlaced ?? 0} on the map), ${s.sevaks ?? 0} Sevaks on the leaderboard${s.placesLeft ? `; ${s.placesLeft} places still to look up: refresh again later` : ''}`, 'success');
     } catch (e: any) {
       showToast(e?.message || 'Could not refresh the route directory', 'error');
     } finally {
       setBusy(false);
+      setLeft(null);
     }
   };
 
@@ -61,7 +74,7 @@ const RouteDirectoryAdminCard: React.FC = () => {
         </a>
         <button type="button" onClick={refresh} disabled={busy} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-brand hover:bg-brand-600 text-ink text-sm font-semibold disabled:opacity-60">
           {busy ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
-          {busy ? 'Refreshing…' : 'Refresh website data'}
+          {busy ? (left ? `Mapping places… ${left} left` : 'Refreshing…') : 'Refresh website data'}
         </button>
       </div>
     </div>

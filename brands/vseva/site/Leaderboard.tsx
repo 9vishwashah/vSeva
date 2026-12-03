@@ -9,8 +9,10 @@ import { getSiteData } from './siteData';
 // only changes then. Approved Vihars only. One small JSON file, fetched once and shared by the section and the popup.
 
 type SevakRow = [string, 'M' | 'F' | '', number, number, number, number, number, string?, string?]; // name, gender, group, vyV, vyK, allV, allK, photo path, badge
-type GroupRow = [string, string, number, number, number, number, number]; // name, city, vyV, vyK, allV, allK, activeSevaksVY
-interface Board { v: number; generatedAt: string; vy: { startYear: number; label: string } | null; sevaks: SevakRow[]; groups: GroupRow[] }
+// name, city, vyV, vyK, allV, allK, activeSevaksVY, lat, lng, mapCity (the map position and the standard city from map
+// data; null until known, absent in older files)
+export type GroupRow = [string, string, number, number, number, number, number, (number | null)?, (number | null)?, (string | null)?];
+export interface Board { v: number; generatedAt: string; vy: { startYear: number; label: string } | null; sevaks: SevakRow[]; groups: GroupRow[] }
 
 const SRC = `${import.meta.env.VITE_SUPABASE_URL || ''}/storage/v1/object/public/public-data/leaderboard.json`;
 // Profile photos live in the public "avatars" bucket; the file carries only each photo's path there
@@ -27,7 +29,7 @@ const loadBoard = () => (boardPromise ??= fetch(sourceUrl()).then(r => (r.ok ? r
 // The copy the build wrote into the page (siteData.ts), if any: the board shows at once, already in the HTML
 const embeddedBoard = (): Board | null => getSiteData().leaderboard || null;
 
-const useBoard = () => {
+export const useBoard = () => {
   const [board, setBoard] = useState<Board | null>(embeddedBoard);
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>(() => (embeddedBoard() ? 'ready' : 'loading'));
   useEffect(() => {
@@ -69,8 +71,17 @@ const rankSevaks = (b: Board, who: Who, metric: Metric, period: Period): RankedS
   return b.sevaks
     .map((s, idx) => ({ s, idx }))
     .filter(({ s }) => (who === 'all' || s[1] === who) && (s[col] as number) > 0)
-    .sort(({ s: x }, { s: y }) => (y[col] as number) - (x[col] as number) || (y[other] as number) - (x[other] as number) || y[5] - x[5] || x[0].localeCompare(y[0]))
-    .map(({ s, idx }, i) => ({ ...personOf(b, s, idx), rank: i + 1, value: s[col] as number }));
+    .sort(({ s: x }, { s: y }) => (y[col] as number) - (x[col] as number) || (y[other] as number) - (x[other] as number) || x[0].localeCompare(y[0]))
+    // Same rule as the app's "Rank in Org": Vihars, then km. Equal on both = the same rank (1, 1, 3), listed by name.
+    .map(({ s, idx }, i, arr) => {
+      const prev = arr[i - 1]?.s;
+      const tied = prev && prev[col] === s[col] && prev[other] === s[other];
+      return { s, idx, i, tied };
+    })
+    .reduce<RankedSevak[]>((out, { s, idx, i, tied }) => {
+      out.push({ ...personOf(b, s, idx), rank: tied ? out[i - 1].rank : i + 1, value: s[col] as number });
+      return out;
+    }, []);
 };
 
 const rankGroups = (b: Board, metric: Metric, period: Period): RankedGroup[] => {

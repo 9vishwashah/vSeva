@@ -1,0 +1,167 @@
+{
+ "pin:191198|maharashtra": null,
+ "pin:311602|rajasthan": [
+  25.144,
+  75.303
+ ],
+ "pin:361001|gujarat": [
+  22.47,
+  70.06
+ ],
+ "pin:380007|gujarat": [
+  23.012,
+  72.558
+ ],
+ "pin:380013|gujarat": [
+  23.056,
+  72.56
+ ],
+ "pin:382470|gujarat": [
+  23.115,
+  72.555
+ ],
+ "pin:388120|gujarat": [
+  22.554,
+  72.928
+ ],
+ "pin:390011|gujarat": [
+  22.275,
+  73.191
+ ],
+ "pin:393130|gujarat": [
+  21.619,
+  73.422
+ ],
+ "pin:395009|gujarat": [
+  21.201,
+  72.789
+ ],
+ "pin:400012|maharashtra": [
+  19.054,
+  72.896
+ ],
+ "pin:400014|maharashtra": [
+  19.018,
+  72.85
+ ],
+ "pin:400026|maharashtra": [
+  18.971,
+  72.808
+ ],
+ "pin:400067|maharashtra": [
+  19.207,
+  72.838
+ ],
+ "pin:400083|maharashtra": [
+  19.115,
+  72.933
+ ],
+ "pin:400705|maharashtra": [
+  19.067,
+  73.009
+ ],
+ "pin:400706|maharashtra": [
+  19.02,
+  73.021
+ ],
+ "pin:401202|maharashtra": [
+  19.335,
+  72.844
+ ],
+ "pin:401303|maharashtra": [
+  19.45,
+  72.812
+ ],
+ "pin:401501|maharashtra": [
+  19.796,
+  72.943
+ ],
+ "pin:410206|maharashtra": [
+  18.994,
+  73.115
+ ],
+ "pin:410218|maharashtra": [
+  19.035,
+  73.1
+ ],
+ "pin:410301|maharashtra": [
+  18.582,
+  73.585
+ ],
+ "pin:410507|maharashtra": [
+  18.741,
+  73.678
+ ],
+ "pin:411019|maharashtra": [
+  18.644,
+  73.8
+ ],
+ "pin:411037|maharashtra": [
+  18.52,
+  73.893
+ ],
+ "pin:415311|maharashtra": [
+  17.283,
+  74.541
+ ],
+ "pin:416112|maharashtra": [
+  16.81,
+  74.311
+ ],
+ "pin:421201|maharashtra": [
+  19.214,
+  73.092
+ ],
+ "pin:422605|maharashtra": [
+  19.56,
+  74.221
+ ],
+ "pin:423355|maharashtra": null,
+ "pin:425412|maharashtra": [
+  21.378,
+  74.228
+ ],
+ "pin:456224|madhya pradesh": [
+  23.465,
+  75.293
+ ],
+ "pin:457001|madhya pradesh": [
+  23.327,
+  75.034
+ ],
+ "pin:458441|madhya pradesh": [
+  24.451,
+  74.878
+ ],
+ "pin:492001|chhattisgarh": [
+  21.239,
+  81.651
+ ],
+ "pin:580020|karnataka": [
+  15.35,
+  75.145
+ ],
+ "place:adai|raigarh": null,
+ "place:anandnagar|ahmedabad": null,
+ "place:kandivali west|mumbai|maharashtra": [
+  19.206,
+  72.84
+ ],
+ "place:naranpura vistar|ahmedabad": null,
+ "place:pune|pune|maharashtra": [
+  18.521,
+  73.855
+ ],
+ "place:sangamner": [
+  19.491,
+  74.247
+ ],
+ "place:vambori ahilyanagar|maharashtra": [
+  19.298,
+  74.685
+ ],
+ "place:vashi navi mumbai|maharashtra": [
+  19.063,
+  72.999
+ ]
+}

@@ -2,6 +2,10 @@ import { withCors } from './_shared/cors.js';
 import { requireAdmin, errorResponse, HttpError } from './_shared/adminAuth.js';
 // The verified-tick titles the app shows on profiles (Team vSeva, Developer), so the leaderboard shows them too
 import accountBadges from '../../brands/vseva/accountBadges.json' with { type: 'json' };
+// Where each group is, for the website map
+import { groupPlaces, locate } from './_shared/groupPlaces.js';
+// Where each route's places are (geo_places table), and each group's standard city
+import { syncGroupCities, syncRoutePlaces } from './_shared/geoResolver.js';
 
 // Public Vihar route directory (vSeva website: landing page section + /vihar-routes).
 //
@@ -43,7 +47,7 @@ async function readAll(build) {
   }
 }
 
-async function buildDirectory(sb) {
+async function buildDirectory(sb, { placesByOrg = null } = {}) {
   const orgs = await readAll(() => sb.from('organizations').select('id, name, city, town').is('brand', null).order('id'));
   const orgIds = orgs.map((o) => o.id);
   if (orgIds.length === 0) return { routes: [], groups: [] };
@@ -66,6 +70,7 @@ async function buildDirectory(sb) {
   const groupIndex = new Map();
   const groups = [];
   const orgById = new Map(orgs.map((o) => [o.id, o]));
+  const orgOrder = new Map(orgs.map((o, i) => [o.id, i]));
   const groupFor = (orgId) => {
     if (groupIndex.has(orgId)) return groupIndex.get(orgId);
     const o = orgById.get(orgId);
@@ -75,6 +80,9 @@ async function buildDirectory(sb) {
       c: titleCase(o?.city || o?.town || ''),
       cap: titleCase(cap?.full_name || ''),
       m: encodeMobile(last10(cap?.mobile)),
+      // the same group's row in leaderboard.json "groups" (both lists follow the organisations' id order), so the
+      // website map can show a group's routes when its dot is tapped
+      i: orgOrder.get(orgId),
     });
     groupIndex.set(orgId, groups.length - 1);
     return groups.length - 1;
@@ -83,6 +91,11 @@ async function buildDirectory(sb) {
   // The same two places in either direction are one route: kept in the direction first shared, distance = the
   // middle of what the groups entered, and every group that walks it is listed.
   const merged = new Map();
+  // where each end of a route is (the group's geo_places, see _shared/geoResolver.js): [lat, lng, 'e' exact | 'a' approx]
+  const pointOf = (orgId, name) => {
+    const p = placesByOrg?.get(orgId)?.get(key(name));
+    return p && p.lat != null && p.accuracy !== 'none' && p.accuracy !== 'pending' ? [p.lat, p.lng, p.accuracy === 'exact' ? 'e' : 'a'] : null;
+  };
   for (const r of routes) {
     const from = titleCase(r.from_name);
     const to = titleCase(r.to_name);
@@ -91,20 +104,40 @@ async function buildDirectory(sb) {
     const via = titleCase(r.via || '');
     const k = [key(from), key(to)].sort().join('|') + (via ? `|via ${key(via)}` : '');
     const g = groupFor(r.organization_id);
-    const m = merged.get(k);
+    let m = merged.get(k);
     if (!m) {
-      merged.set(k, { from, to, kms: [km], groups: new Set([g]), via, maps: clean(r.maps_url) });
+      m = { from, to, kms: [km], groups: new Set([g]), via, maps: clean(r.maps_url), a: null, b: null };
+      merged.set(k, m);
     } else {
       m.kms.push(km);
       m.groups.add(g);
       if (!m.maps && r.maps_url) m.maps = clean(r.maps_url);
     }
+    // the first group that has both ends placed gives the route its points (in the route's kept direction)
+    if (!(m.a && m.b)) {
+      const same = key(from) === key(m.from);
+      const pa = pointOf(r.organization_id, same ? r.from_name : r.to_name);
+      const pb = pointOf(r.organization_id, same ? r.to_name : r.from_name);
+      if (pa && pb) { m.a = pa; m.b = pb; } else { m.a ??= pa; m.b ??= pb; }
+    }
   }
 
+  // [from, to, km, groupIndexes[], via, mapsUrl, fromPoint, toPoint] (points: [lat, lng, 'e'|'a'] or null)
   const out = [...merged.values()]
-    .map((m) => [m.from, m.to, Math.round(median(m.kms) * 10) / 10, [...m.groups], m.via || null, m.maps || null])
+    .map((m) => [m.from, m.to, Math.round(median(m.kms) * 10) / 10, [...m.groups], m.via || null, m.maps || null, m.a, m.b])
     .sort((a, b) => b[3].length - a[3].length || a[0].localeCompare(b[0]));
-  return { routes: out, groups };
+  return { routes: out, groups, rawRoutes: routes, orgs };
+}
+
+// A file the last refresh published (e.g. the remembered group places), or {} when there is none yet
+async function readPublished(sb, file) {
+  try {
+    const { data, error } = await sb.storage.from(BUCKET).download(file);
+    if (error || !data) return {};
+    return JSON.parse(await data.text()) || {};
+  } catch {
+    return {};
+  }
 }
 
 async function publish(sb, body, file = FILE) {
@@ -154,10 +187,13 @@ const avatarPath = (url) => {
   return m ? m[1] : '';
 };
 
-async function buildLeaderboard(sb) {
+async function buildLeaderboard(sb, { placeCache = {}, lookups = 4 } = {}) {
   const orgs = await readAll(() => sb.from('organizations').select('id, name, city, town').is('brand', null).order('id'));
   const orgIds = orgs.map((o) => o.id);
   if (!orgIds.length) return { vy: null, sevaks: [], groups: [] };
+  // each group's [lat, lng] for the map (looked up once, then remembered; see _shared/groupPlaces.js)
+  const placeInfo = await groupPlaces(sb, orgs, readAll);
+  const located = { ...(await locate(placeInfo, placeCache, lookups)), places: placeInfo };
   const currentVY = vyStartYear(todayIST());
 
   const entries = await readAll(() =>
@@ -166,11 +202,14 @@ async function buildLeaderboard(sb) {
       .in('organization_id', orgIds)
       .eq('status', 'approved')
       .order('id'));
-  const people = await readAll(() =>
+  // Sevak accounts only (the same people as Super Admin's "Total Sevaks"): a Captain account is the group's shared
+  // Captain / Vice Captain login, not a person; Captains have their own Sevak account for their Vihars.
+  const people = (await readAll(() =>
     sb.from('profiles')
-      .select('username, full_name, gender, organization_id, avatar_url')
+      .select('username, full_name, gender, organization_id, avatar_url, is_active')
       .in('organization_id', orgIds)
-      .order('username'));
+      .eq('role', 'sevak')
+      .order('username'))).filter((p) => p.is_active !== false);
 
   const orgIndex = new Map(orgs.map((o, i) => [o.id, i]));
   // c: where the group is, "Town, City" (just one when the city already names the town, e.g. "Vashi, Navi Mumbai")
@@ -217,9 +256,14 @@ async function buildLeaderboard(sb) {
       .filter((s) => s.n)
       .sort((a, b) => b.allV - a.allV || a.n.localeCompare(b.n))
       .map((s) => [s.n, s.g, s.o, s.vyV, round1(s.vyK), s.allV, round1(s.allK), ...(s.a || s.b ? [s.a] : []), ...(s.b ? [s.b] : [])]),
-    // [name, city, vyVihars, vyKm, allVihars, allKm, activeSevaksThisVY]. Every group is kept, in the same order as
-    // the Sevak rows' group index refers to (the page hides groups with no Vihars).
-    groups: groups.map((g) => [g.n, g.c, g.vyV, round1(g.vyK), g.allV, round1(g.allK), g.vyS.size]),
+    // [name, city, vyVihars, vyKm, allVihars, allKm, activeSevaksThisVY, lat, lng]. Every group is kept, in the same
+    // order as the Sevak rows' group index refers to (the page hides groups with no Vihars). lat / lng place the
+    // group on the website map (null until its place is known).
+    groups: groups.map((g, i) => [g.n, g.c, g.vyV, round1(g.vyK), g.allV, round1(g.allK), g.vyS.size, located.coords[i]?.[0] ?? null, located.coords[i]?.[1] ?? null]),
+    placeCache: located.cache,
+    placesPending: located.pending,
+    orgs, // not published: lets the refresh line up the groups with their route places
+    places: located.places,
   };
 }
 
@@ -229,25 +273,45 @@ async function rawHandler(event) {
     const { action } = JSON.parse(event.body || '{}');
     if (action !== 'refresh') throw new HttpError(400, 'Unknown action');
     const { sb } = await requireAdmin(event);
-
-    const { routes, groups } = await buildDirectory(sb);
     const generatedAt = new Date().toISOString();
+
+    // 1. Top Vihar Sevaks / groups for the landing page, each group with its place on the map
+    const placeCache = await readPublished(sb, 'place-coords.json');
+    const { placeCache: newCache, placesPending, orgs, places, ...board } = await buildLeaderboard(sb, { placeCache });
+
+    // 2. map data: each group's standard city (Nerul -> Navi Mumbai) and where its route places are. Looked up a
+    //    batch at a time; the Super Admin card repeats the refresh while placesLeft > 0.
+    const located = (orgs || []).map((o, i) => ({ id: o.id, lat: board.groups[i]?.[7] ?? null, lng: board.groups[i]?.[8] ?? null, area: [places?.[i]?.town, places?.[i]?.city].map((s) => clean(s)).filter(Boolean).join(', ') }));
+    let placesByOrg = null, placesLeft = 0;
+    try {
+      const cities = await syncGroupCities(sb, readAll, located, { budgetMs: 1500 });
+      board.groups.forEach((g, i) => { g[9] = cities.get(orgs[i].id) || null; });
+      const rawRoutes = await readAll(() => sb.from('area_routes').select('organization_id, from_name, to_name, distance_km').in('organization_id', orgs.map((o) => o.id)).order('id'));
+      const synced = await syncRoutePlaces(sb, readAll, located.map((g, i) => ({ ...g, area: [cities.get(g.id), g.area].filter(Boolean).join(', ') })), rawRoutes, { budgetMs: 4000 });
+      placesByOrg = synced.byOrg;
+      placesLeft = synced.pending + (cities.left || 0); // route places and group cities still to look up
+    } catch (err) {
+      console.warn('[route-directory] map places skipped:', err?.message || err); // the lists still publish
+    }
+
+    // 3. the route directory, each route with its two places' points when known
+    const { routes, groups } = await buildDirectory(sb, { placesByOrg });
     const cities = new Set(groups.map((g) => g.c).filter(Boolean));
     const doc = {
       v: 1,
       generatedAt,
       stats: { routes: routes.length, groups: groups.length, cities: cities.size },
       groups,
-      // [from, to, km, groupIndexes[], via, mapsUrl]
+      // [from, to, km, groupIndexes[], via, mapsUrl, fromPoint, toPoint]
       routes,
     };
     await publish(sb, JSON.stringify(doc));
-
-    // Top Vihar Sevaks / groups for the landing page, refreshed by the same button
-    const board = await buildLeaderboard(sb);
     await publish(sb, JSON.stringify({ v: 1, generatedAt, ...board }), 'leaderboard.json');
+    if (newCache && JSON.stringify(newCache) !== JSON.stringify(placeCache)) await publish(sb, JSON.stringify(newCache), 'place-coords.json');
+    const mapped = board.groups.filter((g) => g[7] != null).length;
+    const pointed = routes.filter((r) => r[6] && r[7]).length;
 
-    return { statusCode: 200, body: JSON.stringify({ generatedAt, stats: { ...doc.stats, sevaks: board.sevaks.length } }) };
+    return { statusCode: 200, body: JSON.stringify({ generatedAt, stats: { ...doc.stats, sevaks: board.sevaks.length, mapped, mapPending: placesPending || 0, routesPlaced: pointed, placesLeft } }) };
   } catch (err) {
     return errorResponse(err);
   }

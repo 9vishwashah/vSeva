@@ -42,6 +42,7 @@ const SKIP = [
   // them (its own page is app.html, added below as index.html); bundling them made the "app unchanged" check
   // fail on website-only deploys, and every phone downloaded the whole zip again.
   /^(?!app\.html$)[^/]+\.html$/, /^llms\.txt$/,
+  /^_preview\//, // local previews of the website data (scripts/preview-website-data.mjs), never part of the app
 ];
 const STORED = /\.(png|jpe?g|webp|gif|woff2?|zip)$/i; // already compressed
 

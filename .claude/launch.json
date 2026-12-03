@@ -36,6 +36,12 @@
       "port": 4173
     },
     {
+      "name": "vseva-dev-3002",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--port", "3002", "--strictPort"],
+      "port": 3002
+    },
+    {
       "name": "vjas-site",
       "runtimeExecutable": "node",
       "runtimeArgs": ["C:/Users/Admin/Desktop/VISHWA/vjas-website/scripts/serve.mjs"],

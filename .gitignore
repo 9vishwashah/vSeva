@@ -69,3 +69,6 @@ Thumbs.db
 # Brand build verification output
 .brand-check
 release-builds/
+
+# local previews of the published website data (scripts/preview-website-data.mjs)
+public/_preview/

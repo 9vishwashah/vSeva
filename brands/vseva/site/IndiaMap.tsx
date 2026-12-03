@@ -1,209 +1,536 @@
-import React, { useMemo, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { MapPin, Minimize2, ZoomIn, X } from 'lucide-react';
-import { MAP_GROUPS, type MapGroup } from './content';
-import { INDIA_STATES } from './indiaStates';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ExternalLink, MapPin, Pause, Play, RotateCcw, Route as RouteIcon, X } from 'lucide-react';
+import type { Map as MlMap, Marker as MlMarker } from 'maplibre-gl';
+import { useBoard, type Board } from './Leaderboard';
+import { useDirectory, type Directory, type RouteRow } from './RouteDirectory';
+import { MAP_GROUPS } from './content';
 
-// "Where vSeva walks": India with the states that have vSeva groups filled in and a pin per group.
-// Pins that sit too close together at the current zoom merge into one numbered pin; tapping it zooms in
-// (or lists the groups when they are in the same neighbourhood). Loaded lazily from the landing page.
+// "Where vSeva walks": a live map of every vSeva group (landing page, loaded lazily).
+//
+// Data: the two files the Super Admin "Refresh website data" button publishes. leaderboard.json lists every group with
+// its Vihars and its map position (route-directory.js, _shared/groupPlaces.js); route-directory.json lists the routes,
+// each group carrying its row in the leaderboard ("i"). So the map changes only when a Super Admin refreshes.
+//
+// Zoomed out, groups near each other show as one city dot with a count, joined to the busiest city by dashed arcs
+// ("the vSeva network"). Zoomed in, every group gets its own dot and name. Tapping a group opens its card and makes its
+// routes "bloom" out of the dot: one petal per route, its length showing the distance (a picture of the routes, not
+// their real path: routes are kept as place names, not coordinates). "Play tour" flies through the busiest groups,
+// made for screen recordings.
 
-type View = { x: number; y: number; w: number; h: number };
-const FULL: View = { x: 0, y: 0, w: 764, h: 792 };
-const MIN_W = 60; // the closest zoom (Mumbai and around); the outlines get coarse beyond this
+const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+const NEAR_ZOOM = 7.6; // below this, groups merge into city dots
+const MERGE_KM = 38; // groups closer than this share a city dot
+const ROUTE_LIST_MAX = 40; // routes listed in a group's card
 
-// Same projection as the path data (see indiaStates.ts)
-const project = (g: MapGroup) => ({ x: (g.lon - 68.18) * 26.14, y: (37.1 - g.lat) * 26.1 });
+type Pt = { lat: number; lng: number };
+interface MapGroup extends Pt {
+  i: number; name: string; place: string; city: string;
+  vyV: number; vyK: number; allV: number; allK: number; active: number;
+  routes: RouteRow[];
+}
+interface City extends Pt { key: string; name: string; groups: MapGroup[] }
 
-// The state each group is in = the last part of its region ("Mumbai, Maharashtra" → Maharashtra)
-const stateOf = (g: MapGroup) => g.region.split(',').pop()!.trim();
+const km = (a: Pt, b: Pt) => {
+  const r = Math.PI / 180, d1 = (b.lat - a.lat) * r, d2 = (b.lng - a.lng) * r;
+  const h = Math.sin(d1 / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(d2 / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+};
+const fmtKm = (k: number) => (k % 1 ? k.toFixed(1) : String(k));
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+// "Kandivali West, Mumbai" -> "Mumbai"; "Pune" -> "Pune"
+const cityOf = (place: string) => (place.split(',').pop() || place).trim();
 
-type Point = { g: MapGroup; i: number; x: number; y: number };
-type Cluster = { key: string; x: number; y: number; members: Point[] };
-
-function clusterPoints(points: Point[], radius: number): Cluster[] {
-  const out: Cluster[] = [];
-  for (const p of points) {
-    const near = out.find(c => Math.hypot(c.x - p.x, c.y - p.y) < radius);
-    if (near) {
-      near.members.push(p);
-      near.x = near.members.reduce((s, m) => s + m.x, 0) / near.members.length;
-      near.y = near.members.reduce((s, m) => s + m.y, 0) / near.members.length;
-    } else out.push({ key: '', x: p.x, y: p.y, members: [p] });
+/** Every group with a known position, its routes attached; groups at the same spot are fanned out slightly. */
+function buildGroups(board: Board | null, dir: Directory | null): { groups: MapGroup[]; unplaced: string[] } {
+  const routesOf = new Map<number, RouteRow[]>();
+  if (dir) {
+    dir.groups.forEach((g, j) => {
+      if (g.i === undefined) return;
+      routesOf.set(g.i, dir.routes.filter((r) => r[3].includes(j)));
+    });
   }
-  out.forEach(c => { c.key = c.members.map(m => m.i).join('-'); });
-  return out;
+  const rows = board?.groups || [];
+  let groups: MapGroup[] = rows
+    .map((g, i) => ({ g, i }))
+    .filter(({ g }) => typeof g[7] === 'number' && typeof g[8] === 'number')
+    .map(({ g, i }) => ({
+      // the city from map data when known (Nerul -> Navi Mumbai), else the last part of what the Captain typed
+      i, name: g[0], place: g[1], city: g[9] || cityOf(g[1]), lat: g[7] as number, lng: g[8] as number,
+      vyV: g[2], vyK: g[3], allV: g[4], allK: g[5], active: g[6], routes: routesOf.get(i) || [],
+    }));
+  let unplaced = rows.filter((g) => typeof g[7] !== 'number').map((g) => g[0]);
+  // A file published before groups had positions: fall back to the hand-placed list
+  if (!groups.length) {
+    unplaced = [];
+    groups = MAP_GROUPS.map((m, i) => ({
+      i: -1 - i, name: m.name, place: `${m.place}, ${m.region.split(',')[0]}`, city: m.region.split(',')[0], lat: m.lat, lng: m.lon,
+      vyV: 0, vyK: 0, allV: 0, allK: 0, active: 0, routes: [],
+    }));
+  }
+  // same spot (e.g. two groups with one pin code): spread them on a small ring so both dots can be tapped
+  const bySpot = new Map<string, MapGroup[]>();
+  for (const g of groups) {
+    const k = `${g.lat.toFixed(3)},${g.lng.toFixed(3)}`;
+    bySpot.set(k, [...(bySpot.get(k) || []), g]);
+  }
+  for (const same of bySpot.values()) {
+    if (same.length < 2) continue;
+    same.forEach((g, n) => {
+      const a = (n / same.length) * Math.PI * 2;
+      g.lat += Math.sin(a) * 0.012;
+      g.lng += Math.cos(a) * 0.012;
+    });
+  }
+  return { groups, unplaced };
 }
 
-// A view around some points, padded and kept to the map's shape
-function fit(points: { x: number; y: number }[]): View {
-  const xs = points.map(p => p.x), ys = points.map(p => p.y);
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const w = Math.max(MIN_W, (Math.max(...xs) - Math.min(...xs)) * 2.2, (Math.max(...ys) - Math.min(...ys)) * 2.2 * (FULL.w / FULL.h));
-  const h = w * (FULL.h / FULL.w);
-  return { x: cx - w / 2, y: cy - h / 2, w, h };
+/** Groups within MERGE_KM of each other share a city dot, named after the city most of them are in. */
+function buildCities(groups: MapGroup[]): City[] {
+  const cities: City[] = [];
+  for (const g of [...groups].sort((a, b) => b.allV - a.allV)) {
+    const c = cities.find((x) => km(x, g) < MERGE_KM);
+    if (c) {
+      c.groups.push(g);
+      c.lat = c.groups.reduce((s, m) => s + m.lat, 0) / c.groups.length;
+      c.lng = c.groups.reduce((s, m) => s + m.lng, 0) / c.groups.length;
+    } else cities.push({ key: String(g.i), name: g.city, lat: g.lat, lng: g.lng, groups: [g] });
+  }
+  for (const c of cities) {
+    const count = new Map<string, number>();
+    for (const g of c.groups) count.set(g.city, (count.get(g.city) || 0) + 1);
+    c.name = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    c.key = c.groups.map((g) => g.i).sort((a, b) => a - b).join('-');
+  }
+  return cities;
+}
+
+/** A gentle curve from a to b, as [lng, lat] points. */
+function arc(a: Pt, b: Pt, steps = 40): [number, number][] {
+  const cx = (a.lng + b.lng) / 2 + (b.lat - a.lat) * 0.2;
+  const cy = (a.lat + b.lat) / 2 - (b.lng - a.lng) * 0.2;
+  return Array.from({ length: steps + 1 }, (_, n) => {
+    const t = n / steps;
+    return [(1 - t) ** 2 * a.lng + 2 * (1 - t) * t * cx + t ** 2 * b.lng, (1 - t) ** 2 * a.lat + 2 * (1 - t) * t * cy + t ** 2 * b.lat];
+  });
+}
+
+/** A group's routes in display order: those with both places on the map first, then by distance. */
+const placed = (r: RouteRow) => Boolean(r[6] && r[7]);
+const sortRoutes = (routes: RouteRow[]) => [...routes].sort((a, b) => Number(placed(b)) - Number(placed(a)) || b[2] - a[2]);
+const shortName = (s: string) => (s.length > 22 ? `${s.slice(0, 21)}…` : s);
+
+const TOUR_STOP_MS = 2000; // each tour stop: the camera move plus a short look
+const TOUR_FLY_MS = 900;
+// The places a group's routes reach, for framing the camera on them
+const placesOf = (routes: RouteRow[]) => {
+  const out = new Map<string, { lat: number; lng: number; name: string }>();
+  for (const r of routes) {
+    if (!r[6] || !r[7]) continue;
+    out.set(r[0], { lat: r[6][0], lng: r[6][1], name: r[0] });
+    out.set(r[1], { lat: r[7][0], lng: r[7][1], name: r[1] });
+  }
+  return out;
+};
+const framePad = (box: HTMLElement | null) =>
+  // place names sit to the right of their dots, so leave room on the right for the longest ones
+  (box?.clientWidth || 800) < 640 ? { top: 70, bottom: 260, left: 30, right: 90 } : { top: 80, bottom: 50, left: 380, right: 130 };
+
+// Downloads the basemap tiles a view will need before the camera gets there (the browser keeps them, so the map's
+// own requests are answered at once and the area names appear with the camera, not after it)
+const fetchedTiles = new Set<string>();
+function prefetchView(map: MlMap, center: Pt, zoom: number) {
+  const w = map.getCanvas().clientWidth, h = map.getCanvas().clientHeight;
+  const mercY = (lat: number) => { const r = (lat * Math.PI) / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2; };
+  const world = 512 * 2 ** zoom; // vector tiles are 512 px
+  const cx = ((center.lng + 180) / 360) * world, cy = mercY(center.lat) * world;
+  const sources = Object.keys(map.getStyle().sources || {}).map((id) => map.getSource(id) as any).filter((src) => src?.type === 'vector' && src.tiles?.length);
+  for (const src of sources) {
+    const z = Math.max(0, Math.min(src.maxzoom ?? 14, Math.floor(zoom)));
+    const n = 2 ** z, scale = n / world;
+    const x0 = Math.floor((cx - w / 2) * scale), x1 = Math.floor((cx + w / 2) * scale);
+    const y0 = Math.max(0, Math.floor((cy - h / 2) * scale)), y1 = Math.min(n - 1, Math.floor((cy + h / 2) * scale));
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 48) continue;
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      const url = String(src.tiles[0]).replace('{z}', String(z)).replace('{x}', String(((x % n) + n) % n)).replace('{y}', String(y));
+      if (fetchedTiles.has(url)) continue;
+      fetchedTiles.add(url);
+      fetch(url, { mode: 'cors' }).catch(() => fetchedTiles.delete(url));
+    }
+  }
 }
 
 const IndiaMap: React.FC = () => {
-  const reduce = useReducedMotion();
-  const [view, setView] = useState<View>(FULL);
-  const [selected, setSelected] = useState<string | null>(null); // a cluster key
-  const [hovered, setHovered] = useState<number | null>(null); // a group index (from the list)
-  // Pins keep a tappable size on phones, where the whole map is only ~340px wide
-  const [s] = useState(() => (window.innerWidth < 640 ? 1.7 : 1));
+  const { board } = useBoard();
+  const { dir } = useDirectory();
+  const { groups, unplaced } = useMemo(() => buildGroups(board, dir), [board, dir]);
+  const cities = useMemo(() => buildCities(groups), [groups]);
+  const hub = useMemo(() => [...cities].sort((a, b) => b.groups.length - a.groups.length || b.groups[0].allV - a.groups[0].allV)[0], [cities]);
+  const totalRoutes = dir?.stats.routes ?? 0;
 
-  const points = useMemo<Point[]>(() => MAP_GROUPS.map((g, i) => ({ g, i, ...project(g) })), []);
-  const activeStates = useMemo(() => new Set(MAP_GROUPS.map(stateOf)), []);
-  const k = view.w / FULL.w; // 1 = whole of India; smaller = zoomed in
-  const clusters = useMemo(() => clusterPoints(points, 26 * s * k), [points, s, k]);
-  const current = clusters.find(c => c.key === selected) ?? null;
-  const zoomed = view.w < FULL.w;
+  const boxRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MlMap | null>(null);
+  const mlRef = useRef<typeof import('maplibre-gl') | null>(null);
+  const markers = useRef<MlMarker[]>([]);
+  const placeMarkers = useRef<MlMarker[]>([]);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [near, setNear] = useState(false);
+  const [sel, setSel] = useState<MapGroup | null>(null);
+  const [hot, setHot] = useState<number | null>(null);
+  const [touring, setTouring] = useState(false);
+  const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-  const openCluster = (c: Cluster) => {
-    setSelected(c.key);
-    if (c.members.length > 1 && view.w > MIN_W + 1) {
-      const next = fit(c.members);
-      setView(next);
-      // after zooming the members may split into separate pins: select the first so the card stays useful
-      const after = clusterPoints(points, 26 * s * (next.w / FULL.w)).find(x => x.members.some(m => m.i === c.members[0].i));
-      if (after) setSelected(after.key);
+  const fitAll = (animate = true) => {
+    const map = mapRef.current, ml = mlRef.current;
+    if (!map || !ml || !groups.length) return;
+    const b = new ml.LngLatBounds();
+    groups.forEach((g) => b.extend([g.lng, g.lat]));
+    const narrow = (boxRef.current?.clientWidth || 800) < 640;
+    map.fitBounds(b, { padding: narrow ? { top: 70, bottom: 40, left: 30, right: 30 } : { top: 80, bottom: 60, left: 60, right: 60 }, maxZoom: 9, duration: animate && !reduce ? 1200 : 0 });
+  };
+
+  // ---------------------------------------------------------------- the map (once)
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    let map: MlMap | null = null;
+    let cancelled = false;
+    (async () => {
+      try {
+        const ml = await import('maplibre-gl');
+        await import('maplibre-gl/dist/maplibre-gl.css');
+        if (cancelled) return;
+        mlRef.current = ml;
+        map = new ml.Map({
+          container: el,
+          style: STYLE_URL,
+          center: [77, 21.5],
+          zoom: 3.6,
+          // keep the view on India and around it
+          maxBounds: [[55, -2], [105, 40]],
+          minZoom: 3,
+          cooperativeGestures: true,
+          attributionControl: { compact: true },
+          dragRotate: false,
+          pitchWithRotate: false,
+          touchPitch: false,
+          fadeDuration: 0,
+        });
+        map.touchZoomRotate.disableRotation();
+        map.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right');
+        mapRef.current = map;
+        // as soon as the style is in (not after every tile and font, which can take a while far out)
+        let setUp = false;
+        const onStyle = () => {
+          if (!map || setUp) return;
+          setUp = true;
+          // a quiet basemap: no road names, villages or small towns competing with the group dots, place names in English
+          for (const layer of map.getStyle().layers || []) {
+            if (layer.type !== 'symbol') continue;
+            if (/(highway|road|poi|airport|village|hamlet|suburb|neighbourhood|label_other|label_town|water_name|housenumber)/.test(layer.id)) {
+              map.setLayoutProperty(layer.id, 'visibility', 'none');
+            } else if (map.getLayoutProperty(layer.id, 'text-field')) {
+              map.setLayoutProperty(layer.id, 'text-field', ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], ['get', 'name']]);
+              // city names help far out; up close the group labels take over
+              if (/label_city/.test(layer.id)) map.setLayerZoomRange(layer.id, 0, 7);
+            }
+          }
+          map.addSource('net', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+          map.addLayer({ id: 'net', type: 'line', source: 'net', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#1d1d1b', 'line-opacity': 0.42, 'line-width': 1.6, 'line-dasharray': [2, 2.5] } });
+          map.addLayer({ id: 'net-hot', type: 'line', source: 'net', filter: ['==', ['get', 'to'], ''], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#e8730c', 'line-width': 3 } });
+          // the selected group's routes, from each route's real start to its real end: solid when both places were
+          // found exactly, dashed when one is approximate; the hovered route on top, its km along the line
+          map.addSource('sel', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+          map.addLayer({ id: 'sel-line', type: 'line', source: 'sel', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get', 'acc'], 'e']], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#e8730c', 'line-width': 2.4, 'line-opacity': 0.85 } });
+          map.addLayer({ id: 'sel-line-approx', type: 'line', source: 'sel', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get', 'acc'], 'a']], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#e8730c', 'line-width': 2, 'line-opacity': 0.7, 'line-dasharray': [1.6, 1.6] } });
+          map.addLayer({ id: 'sel-hot', type: 'line', source: 'sel', filter: ['==', ['get', 'n'], -1], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#1d1d1b', 'line-width': 4.5 } });
+          map.addLayer({ id: 'sel-km', type: 'symbol', source: 'sel', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'km'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-allow-overlap': false }, paint: { 'text-color': '#1d1d1b', 'text-halo-color': '#fbfaf7', 'text-halo-width': 2 } });
+          map.addLayer({ id: 'sel-pt', type: 'circle', source: 'sel', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#e8730c', 'circle-stroke-width': 2.2 } });
+          setReady(true);
+        };
+        map.on('style.load', onStyle);
+        map.on('load', onStyle);
+        map.on('zoom', () => setNear((map?.getZoom() || 0) >= NEAR_ZOOM));
+        map.on('error', (e) => console.warn('[map]', e?.error?.message || e));
+      } catch {
+        setFailed(true); // no WebGL: the city list below still works
+      }
+    })();
+    return () => { cancelled = true; markers.current.forEach((m) => m.remove()); placeMarkers.current.forEach((m) => m.remove()); map?.remove(); mapRef.current = null; };
+  }, []);
+
+  // first fit once the data and the map are both there
+  const fitted = useRef(false);
+  useEffect(() => { if (ready && groups.length && !fitted.current) { fitted.current = true; fitAll(false); } }, [ready, groups.length]);
+
+  // ---------------------------------------------------------------- network arcs: hub city to every other city
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !hub) return;
+    const src = map.getSource('net') as any;
+    src?.setData({
+      type: 'FeatureCollection',
+      features: cities.filter((c) => c !== hub).map((c) => ({ type: 'Feature', properties: { to: c.key }, geometry: { type: 'LineString', coordinates: arc(hub, c) } })),
+    });
+    map.setLayoutProperty('net', 'visibility', near ? 'none' : 'visible');
+    map.setLayoutProperty('net-hot', 'visibility', near ? 'none' : 'visible');
+    // the dashes walk along the arcs (paused for reduced motion and while the map is off screen)
+    if (reduce || near) return;
+    const seq = [[0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0], [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5]];
+    let step = 0, visible = true;
+    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
+    if (boxRef.current) io.observe(boxRef.current);
+    const t = window.setInterval(() => {
+      if (!visible || !map.getLayer('net')) return;
+      step = (step + 1) % seq.length;
+      map.setPaintProperty('net', 'line-dasharray', seq[step]);
+    }, 90);
+    return () => { window.clearInterval(t); io.disconnect(); };
+  }, [ready, cities, hub, near, reduce]);
+
+  // ---------------------------------------------------------------- dots: merged by distance ON SCREEN at this zoom
+  // Groups whose dots would touch at the current zoom share one numbered dot (named after the city most of them are
+  // in); zooming in splits them apart, down to one dot per group with its name. Redone after every zoom.
+  const [viewTick, setViewTick] = useState(0);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const bump = () => setViewTick((t) => t + 1);
+    map.on('zoomend', bump);
+    return () => { map.off('zoomend', bump); };
+  }, [ready]);
+
+  useEffect(() => {
+    const map = mapRef.current, ml = mlRef.current;
+    if (!ready || !map || !ml) return;
+    markers.current.forEach((m) => m.remove());
+    markers.current = [];
+    const add = (el: HTMLElement, p: Pt, left: boolean) => {
+      const label = el.getAttribute('aria-label') || '';
+      markers.current.push(new ml.Marker({ element: el, anchor: left ? 'right' : 'left', offset: [left ? 11 : -11, 0] }).setLngLat([p.lng, p.lat]).addTo(map));
+      el.setAttribute('aria-label', label); // MapLibre sets its own "Map marker" label
+    };
+
+    const RADIUS = 52; // px: closer than this, two dots merge
+    const pts = groups.map((g) => ({ g, p: map.project([g.lng, g.lat]) }));
+    const clusters: { members: MapGroup[]; x: number; y: number }[] = [];
+    for (const { g, p } of [...pts].sort((a, b) => b.g.allV - a.g.allV)) {
+      const c = clusters.find((k) => Math.hypot(k.x - p.x, k.y - p.y) < RADIUS);
+      if (c) {
+        c.members.push(g);
+        c.x = (c.x * (c.members.length - 1) + p.x) / c.members.length;
+        c.y = (c.y * (c.members.length - 1) + p.y) / c.members.length;
+      } else clusters.push({ members: [g], x: p.x, y: p.y });
     }
+    // labels alternate sides, left to right across the screen, so neighbours don't cover each other
+    const byX = [...clusters].sort((a, b) => a.x - b.x);
+    const hubKeys = new Set(hub?.groups.map((g) => g.i));
+    for (const c of clusters) {
+      const left = byX.indexOf(c) % 2 === 1;
+      const el = document.createElement('button');
+      el.type = 'button';
+      const where = map.unproject([c.x, c.y]);
+      if (c.members.length > 1) {
+        const count = new Map<string, number>();
+        for (const g of c.members) count.set(g.city, (count.get(g.city) || 0) + 1);
+        const name = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        const isHub = !near && c.members.some((g) => hubKeys.has(g.i));
+        el.className = `vs-mk${isHub ? ' vs-mk--hub' : ''}${left ? ' vs-mk--left' : ''}`;
+        el.setAttribute('aria-label', `${name}: ${c.members.length} Vihar Seva groups. Zoom in`);
+        el.innerHTML = `<span class="vs-mk-dot">${c.members.length}</span><span class="vs-mk-label">${esc(name)}</span>`;
+        el.addEventListener('click', () => {
+          setTouring(false);
+          const b = new ml.LngLatBounds();
+          c.members.forEach((g) => b.extend([g.lng, g.lat]));
+          map.fitBounds(b, { padding: 110, maxZoom: 12.5, duration: reduce ? 0 : 1100 });
+        });
+        add(el, { lat: where.lat, lng: where.lng }, left);
+      } else {
+        const g = c.members[0];
+        el.className = `vs-mk vs-mk--group${left ? ' vs-mk--left' : ''}${sel?.i === g.i ? ' is-active' : ''}${!near && hubKeys.has(g.i) ? ' vs-mk--hub' : ''}`;
+        el.setAttribute('aria-label', `${g.name}, ${g.place}`);
+        // far out a lone group is named by its city; up close by the group's own name
+        el.innerHTML = near
+          ? `<span class="vs-mk-dot"></span><span class="vs-mk-label">${esc(g.name)}<small>${esc(g.place)}</small></span>`
+          : `<span class="vs-mk-dot"></span><span class="vs-mk-label">${esc(g.city)}</span>`;
+        el.addEventListener('click', () => { setTouring(false); setSel(g); });
+        add(el, g, left);
+      }
+    }
+  }, [ready, near, viewTick, groups, hub, sel?.i]);
+
+  // where the camera goes for a group: the group and every mapped place on its routes
+  const touringRef = useRef(false);
+  const frameOf = (g: MapGroup) => {
+    const map = mapRef.current, ml = mlRef.current;
+    if (!map || !ml) return null;
+    const pad = framePad(boxRef.current);
+    const places = placesOf(g.routes);
+    const bounds = new ml.LngLatBounds([g.lng, g.lat], [g.lng, g.lat]);
+    places.forEach((p) => bounds.extend([p.lng, p.lat]));
+    // no mapped places: just the group's spot, at street-ish zoom (or closer if already closer)
+    const cam = map.cameraForBounds(bounds, { padding: pad, maxZoom: places.size ? 13.5 : Math.max(map.getZoom(), 11) });
+    if (!cam?.center || cam.zoom == null) return null;
+    const c = ml.LngLat.convert(cam.center);
+    return { center: [c.lng, c.lat] as [number, number], zoom: cam.zoom };
   };
 
-  const pickGroup = (i: number) => {
-    const p = points[i];
-    const next = fit([p]);
-    setView(next);
-    const after = clusterPoints(points, 26 * s * (next.w / FULL.w)).find(x => x.members.some(m => m.i === i));
-    setSelected(after?.key ?? null);
-  };
+  // ---------------------------------------------------------------- the selected group: its routes on the real map
+  const selRoutes = useMemo(() => (sel ? sortRoutes(sel.routes) : []), [sel]);
+  useEffect(() => {
+    const map = mapRef.current, ml = mlRef.current;
+    placeMarkers.current.forEach((m) => m.remove());
+    placeMarkers.current = [];
+    const src = map?.getSource('sel') as any;
+    if (!ready || !map || !ml) return;
+    if (!sel) { src?.setData({ type: 'FeatureCollection', features: [] }); return; }
+    const features: any[] = [];
+    const places = placesOf(selRoutes);
+    selRoutes.forEach((r, n) => {
+      const a = r[6], b = r[7];
+      if (!a || !b) return;
+      const acc = a[2] === 'e' && b[2] === 'e' ? 'e' : 'a';
+      features.push({ type: 'Feature', properties: { n, acc, km: `${fmtKm(r[2])} km` }, geometry: { type: 'LineString', coordinates: arc({ lat: a[0], lng: a[1] }, { lat: b[0], lng: b[1] }, 24) } });
+    });
+    for (const p of places.values()) features.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } });
+    src?.setData({ type: 'FeatureCollection', features });
+    // each place's name next to its dot
+    for (const p of places.values()) {
+      const el = document.createElement('span');
+      el.className = 'vs-place';
+      el.textContent = shortName(p.name);
+      placeMarkers.current.push(new ml.Marker({ element: el, anchor: 'left', offset: [8, 0] }).setLngLat([p.lng, p.lat]).addTo(map));
+    }
+    // frame the group and all its mapped places, leaving room for the card (quicker during the tour)
+    const view = frameOf(sel);
+    if (view) map.easeTo({ ...view, duration: reduce ? 0 : touringRef.current ? TOUR_FLY_MS : 1300 });
+  }, [ready, sel, selRoutes]);
 
-  const reset = () => { setView(FULL); setSelected(null); };
-  const states = Object.entries(INDIA_STATES);
-  const pinR = 10 * s * k;
+  // the hovered route in the card, highlighted on the map
+  useEffect(() => {
+    const map = mapRef.current;
+    if (ready && map?.getLayer('sel-hot')) map.setFilter('sel-hot', ['==', ['get', 'n'], hot ?? -1]);
+  }, [ready, hot]);
+
+  // ---------------------------------------------------------------- tour: the busiest groups, one after another
+  useEffect(() => {
+    if (!touring) return;
+    const stops = [...groups].sort((a, b) => b.allV - a.allV || b.routes.length - a.routes.length).slice(0, 8);
+    if (!stops.length) return;
+    // fetch every stop's map tiles first, so each area's names are already there when the camera arrives
+    const map = mapRef.current;
+    if (map) for (const g of stops) { const v = frameOf(g); if (v) prefetchView(map, { lng: v.center[0], lat: v.center[1] }, v.zoom); }
+    touringRef.current = true;
+    let n = 0;
+    setSel(stops[0]);
+    const t = window.setInterval(() => {
+      n += 1;
+      if (n >= stops.length) { setTouring(false); setSel(null); fitAll(); return; }
+      setSel(stops[n]);
+    }, TOUR_STOP_MS);
+    return () => { window.clearInterval(t); touringRef.current = false; };
+  }, [touring]);
+
+  const close = () => { setSel(null); setHot(null); setTouring(false); };
+  const listRoutes = selRoutes.slice(0, ROUTE_LIST_MAX);
+  const mappedCount = selRoutes.filter(placed).length;
+  const stats = [
+    [String(groups.length), 'groups on the map'],
+    [String(new Set(cities.map((c) => c.name)).size), 'cities'],
+    ...(totalRoutes ? [[String(totalRoutes), 'Vihar routes']] : []),
+  ];
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
-      {/* Map */}
-      <div className="relative overflow-hidden rounded-[28px] border border-[color:var(--line)] bg-white lg:col-span-8">
-        <motion.svg
-          viewBox={`${FULL.x} ${FULL.y} ${FULL.w} ${FULL.h}`}
-          animate={{ viewBox: `${view.x} ${view.y} ${view.w} ${view.h}` }}
-          transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 70, damping: 18 }}
-          className="block h-auto w-full touch-manipulation"
-          role="img"
-          aria-label={`Map of India with ${MAP_GROUPS.length} Vihar Seva groups on vSeva in ${activeStates.size} states`}
-          onClick={() => setSelected(null)}
-        >
-          <g>
-            {states.map(([name, d]) => (
-              <path key={name} d={d} className="vs-map-state" data-active={activeStates.has(name)} style={{ strokeWidth: 0.7 * k }}>
-                <title>{name}</title>
-              </path>
-            ))}
-          </g>
-          {clusters.map(c => {
-            const many = c.members.length > 1;
-            const lit = selected === c.key || c.members.some(m => m.i === hovered);
-            const r = pinR * (many ? 1.35 : 1) * (lit ? 1.2 : 1);
-            return (
-              <g
-                key={c.key}
-                className="cursor-pointer"
-                onClick={e => { e.stopPropagation(); openCluster(c); }}
-                aria-hidden
-              >
-                <circle cx={c.x} cy={c.y} r={r} fill="var(--saffron)" className="vs-map-pulse" />
-                <circle cx={c.x} cy={c.y} r={r} fill={lit ? 'var(--ink)' : 'var(--saffron-deep)'} stroke="#fff" strokeWidth={2 * s * k} />
-                {many && (
-                  <text x={c.x} y={c.y} dy="0.35em" textAnchor="middle" fill="#fff" fontSize={13 * s * k} fontWeight={700} style={{ pointerEvents: 'none' }}>
-                    {c.members.length}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </motion.svg>
-
-        {/* Legend (over the Arabian Sea, the emptiest corner) and zoom-out */}
-        <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col gap-1 rounded-xl bg-white/90 px-2.5 py-2 text-[0.72rem] sm:bottom-4 sm:left-4 sm:text-[0.78rem] text-[color:var(--ink-2)] backdrop-blur">
-          <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-full border-2 border-white bg-[color:var(--saffron-deep)] shadow" aria-hidden /> vSeva App users by Vihar groups</span>
-        </div>
-        {zoomed && (
-          <button type="button" onClick={reset} className="vs-btn vs-btn-sm vs-btn-light absolute right-4 top-4 shadow-[0_6px_20px_-8px_rgba(60,25,5,0.4)]">
-            <Minimize2 size={15} aria-hidden /> All of India
-          </button>
+    <div>
+      <div className="vs-map relative overflow-hidden rounded-[28px] border border-[color:var(--line)] bg-[#f4f3ef]">
+        <div ref={boxRef} className="vs-map-canvas h-[520px] w-full sm:h-[600px]" />
+        {!ready && (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-[color:var(--muted)]">
+            {failed ? 'The map needs WebGL. The groups are listed below.' : 'Loading the map…'}
+          </div>
         )}
 
-        {/* The selected pin's card */}
-        <AnimatePresence>
-          {current && (
-            <motion.div
-              key={current.key}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 12 }}
-              transition={{ duration: 0.2 }}
-              className="absolute inset-x-3 bottom-3 rounded-2xl border border-[color:var(--line)] bg-white p-4 shadow-[0_18px_40px_-18px_rgba(60,25,5,0.45)] sm:inset-x-auto sm:left-4 sm:w-[340px]"
-              role="dialog"
-              aria-label={current.members.length > 1 ? `${current.members.length} groups` : current.members[0].g.name}
-            >
-              <button type="button" onClick={() => setSelected(null)} className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-[color:var(--paper)]" aria-label="Close">
-                <X size={15} aria-hidden />
-              </button>
-              {current.members.length > 1 && <p className="vs-eyebrow mb-2">{current.members.length} groups here</p>}
-              <ul className="space-y-3">
-                {current.members.map(m => (
-                  <li key={m.i} className="flex items-start gap-3 pr-6">
-                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[color:var(--saffron-tint)]">
-                      <MapPin size={15} className="text-[color:var(--saffron-deep)]" aria-hidden />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block font-[family-name:var(--display)] text-[1rem] font-bold leading-snug text-[color:var(--ink)]">{m.g.name}</span>
-                      <span className="block text-[0.85rem] text-[color:var(--muted)]">{m.g.place} · {m.g.region}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {current.members.length > 1 && view.w > MIN_W + 1 && (
-                <button type="button" onClick={() => openCluster(current)} className="vs-link mt-3 inline-flex items-center gap-1.5 text-[0.9rem]">
-                  <ZoomIn size={15} aria-hidden /> Zoom in
-                </button>
-              )}
-            </motion.div>
+        {/* top bar: what the map shows + tour / reset */}
+        <div className="pointer-events-none absolute left-3 right-14 top-3 flex flex-wrap items-start gap-2 sm:left-4 sm:top-4">
+          <div className="vs-map-chip pointer-events-auto">
+            {stats.map(([n, l]) => <span key={l}><b>{n}</b> {l}</span>)}
+          </div>
+          <button type="button" onClick={() => (touring ? close() : (setHot(null), setTouring(true)))} className="vs-map-btn pointer-events-auto" disabled={!ready}>
+            {touring ? <Pause size={15} /> : <Play size={15} />} {touring ? 'Stop tour' : 'Play tour'}
+          </button>
+          {(sel || near) && (
+            <button type="button" onClick={() => { close(); fitAll(); }} className="vs-map-btn pointer-events-auto">
+              <RotateCcw size={15} /> All of India
+            </button>
           )}
-        </AnimatePresence>
+        </div>
+
+        {/* the selected group's card */}
+        {sel && (
+          <aside className="vs-map-card" aria-live="polite">
+            <button type="button" onClick={close} className="vs-map-card-x" aria-label="Close"><X size={16} /></button>
+            <p className="vs-eyebrow !text-[color:var(--saffron-deep)]"><MapPin size={12} className="mr-1 inline" />{sel.place}</p>
+            <h3 className="mt-1 text-[1.15rem] font-bold leading-tight text-[color:var(--ink)]">{sel.name}</h3>
+            <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+              <div className="vs-map-stat"><dt>{board?.vy?.label || 'This year'}</dt><dd>{sel.vyV}<small> Vihars</small></dd></div>
+              <div className="vs-map-stat"><dt>Kilometres</dt><dd>{fmtKm(sel.vyK)}<small> km</small></dd></div>
+              <div className="vs-map-stat"><dt>Active</dt><dd>{sel.active}<small> Sevaks</small></dd></div>
+            </dl>
+            {listRoutes.length ? (
+              <>
+                <p className="mt-4 flex items-center gap-1.5 text-[0.8rem] font-semibold text-[color:var(--ink)]">
+                  <RouteIcon size={14} /> {sel.routes.length} route{sel.routes.length === 1 ? '' : 's'} · {mappedCount} on the map
+                </p>
+                <ul className="vs-map-routes" onMouseLeave={() => setHot(null)}>
+                  {listRoutes.map((r, n) => {
+                    const acc = !placed(r) ? 'none' : r[6]![2] === 'e' && r[7]![2] === 'e' ? 'exact' : 'approx';
+                    return (
+                      <li key={n} onMouseEnter={() => setHot(placed(r) ? n : null)} className={hot === n ? 'is-hot' : ''}>
+                        <i className={`vs-acc vs-acc--${acc}`} title={acc === 'exact' ? 'Both places found' : acc === 'approx' ? 'Places found approximately' : 'Not on the map yet'} />
+                        <span className="min-w-0 flex-1 truncate">{r[0]} → {r[1]}{r[4] ? <small> via {r[4]}</small> : null}</span>
+                        <b>{fmtKm(r[2])} km</b>
+                        {r[5] && <a href={r[5]} target="_blank" rel="noopener" aria-label={`Open ${r[0]} to ${r[1]} in Maps`} onClick={(e) => e.stopPropagation()}><ExternalLink size={13} /></a>}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[0.7rem] text-[color:var(--muted)]">
+                  <span><i className="vs-acc vs-acc--exact" /> found</span>
+                  <span><i className="vs-acc vs-acc--approx" /> approximate</span>
+                  <span><i className="vs-acc vs-acc--none" /> not on the map yet</span>
+                  <span>Lines join start and end, not the road itself.</span>
+                </p>
+              </>
+            ) : (
+              <p className="mt-4 text-[0.8rem] text-[color:var(--muted)]">This group hasn’t shared its routes on vSeva yet.</p>
+            )}
+            <a href="/vihar-routes" className="mt-3 inline-flex items-center gap-1 text-[0.82rem] font-semibold text-[color:var(--saffron-deep)] hover:underline">All Vihar routes →</a>
+          </aside>
+        )}
       </div>
 
-      {/* The list: the accessible way to every pin */}
-      <div className="lg:col-span-4">
-        <p className="vs-eyebrow !text-[color:var(--muted)]">{MAP_GROUPS.length} groups · {activeStates.size} states</p>
-        <ul className="mt-3 divide-y divide-[color:var(--line)] border-y border-[color:var(--line)]">
-          {MAP_GROUPS.map((g, i) => {
-            const on = current?.members.some(m => m.i === i);
-            return (
-              <li key={`${g.name}-${g.place}`}>
-                <button
-                  type="button"
-                  onClick={() => pickGroup(i)}
-                  onMouseEnter={() => setHovered(i)}
-                  onMouseLeave={() => setHovered(null)}
-                  onFocus={() => setHovered(i)}
-                  onBlur={() => setHovered(null)}
-                  aria-pressed={!!on}
-                  className={`flex w-full items-center gap-3 py-3 text-left transition-colors hover:text-[color:var(--saffron-deep)] ${on ? 'text-[color:var(--saffron-deep)]' : 'text-[color:var(--ink)]'}`}
-                >
-                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${on ? 'bg-[color:var(--ink)]' : 'bg-[color:var(--saffron-deep)]'}`} aria-hidden />
-                  <span className="min-w-0">
-                    <span className="block text-[0.95rem] font-semibold leading-snug">{g.place}</span>
-                    <span className="block truncate text-[0.82rem] text-[color:var(--muted)]">{g.name} · {g.region}</span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+      {/* every city and its groups, as tappable chips (also the fallback when the map can't load) */}
+      <ul className="mt-5 flex flex-wrap gap-2" aria-label="Vihar Seva groups by city">
+        {[...cities].sort((a, b) => b.groups.length - a.groups.length).map((c) => (
+          <li key={c.key}>
+            <button
+              type="button"
+              onClick={() => {
+                setTouring(false);
+                const map = mapRef.current, ml = mlRef.current;
+                if (c.groups.length === 1) { setSel(c.groups[0]); }
+                else if (map && ml) { setSel(null); const b = new ml.LngLatBounds(); c.groups.forEach((g) => b.extend([g.lng, g.lat])); map.fitBounds(b, { padding: 90, maxZoom: 11.5, duration: reduce ? 0 : 1100 }); }
+                boxRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+              }}
+              className="vs-map-city"
+            >
+              {c.name} <span>{c.groups.length}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {unplaced.length > 0 && <p className="mt-2 text-[0.75rem] text-[color:var(--muted)]">Also on vSeva: {unplaced.join(', ')}.</p>}
+      <p className="mt-2 text-[0.75rem] text-[color:var(--muted)]">Tap a city to zoom in, a group to see its routes. Use two fingers, or Ctrl + scroll, to zoom the map.</p>
     </div>
   );
 };

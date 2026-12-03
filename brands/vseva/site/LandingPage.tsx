@@ -473,14 +473,14 @@ const MapSection: React.FC = () => {
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  const placeholder = <div className="aspect-[764/792] w-full rounded-[28px] border border-[color:var(--line)] bg-white lg:w-2/3" aria-hidden />;
+  const placeholder = <div className="h-[520px] w-full rounded-[28px] border border-[color:var(--line)] bg-[#f4f3ef] sm:h-[600px]" aria-hidden />;
 
   return (
     <Section id="map" className="border-t border-[color:var(--line)] py-20 md:py-24" labelledBy="map-title">
       <div className="max-w-[760px]" data-reveal>
         <Eyebrow>Where vSeva walks</Eyebrow>
         <h2 id="map-title" className="vs-h2 mt-4">vSeva App users by Vihar groups.</h2>
-        <p className="vs-lede mt-5 max-w-[58ch]">From Mumbai’s suburbs to Raipur and Ahmedabad. Tap a pin, or a group in the list, to see who walks there.</p>
+        <p className="vs-lede mt-5 max-w-[58ch]">Every Vihar Seva group on vSeva, from Mumbai to Raipur, Hubli and Ahmedabad. Tap a city to zoom in, then a group to watch its Vihar routes bloom.</p>
       </div>
       <div ref={ref} className="mt-12">
         {show ? <Suspense fallback={placeholder}><IndiaMap /></Suspense> : placeholder}

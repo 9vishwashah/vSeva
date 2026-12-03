@@ -460,3 +460,63 @@
 .vs-scroll { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); padding-bottom: 20px; }
 .vs-scroll::-webkit-scrollbar { width: 6px; }
 .vs-scroll::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; }
+
+/* ───────────── "Where vSeva walks" live map (IndiaMap.tsx): markers, route bloom, overlays ───────────── */
+.vs-mk { display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; cursor: pointer; font-family: var(--text); color: var(--ink); }
+.vs-mk-dot { position: relative; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--ink); color: #fff; font: 700 10px/1 var(--text); box-shadow: 0 0 0 3px #fbfaf7, 0 2px 6px rgb(0 0 0 / 0.25); transition: transform .2s ease, background-color .2s ease; }
+.vs-mk-dot:not(:empty) { min-width: 22px; height: 22px; font-size: 11px; background: var(--saffron); color: var(--ink); }
+.vs-mk-label { border-radius: 999px; background: rgb(251 250 247 / 0.95); padding: 3px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--line), 0 2px 8px rgb(0 0 0 / 0.08); transition: background-color .2s ease, color .2s ease; }
+.vs-mk-label small { display: block; font-size: 10.5px; font-weight: 500; color: var(--muted); margin-top: -1px; }
+.vs-mk--left { flex-direction: row-reverse; }
+.vs-mk--group .vs-mk-label { max-width: 210px; overflow: hidden; text-overflow: ellipsis; padding: 3px 10px 4px; line-height: 1.2; }
+.vs-mk--hub .vs-mk-dot { background: var(--saffron); }
+.vs-mk--hub .vs-mk-label { background: var(--ink); color: #fff; box-shadow: none; }
+.vs-mk--hub .vs-mk-dot::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--saffron); z-index: -1; }
+@media (prefers-reduced-motion: no-preference) { .vs-mk--hub .vs-mk-dot::after { animation: vs-map-pulse 2.6s ease-out infinite; } }
+@keyframes vs-map-pulse { from { transform: scale(1); opacity: .55; } to { transform: scale(3); opacity: 0; } }
+.vs-mk:hover .vs-mk-dot, .vs-mk.is-active .vs-mk-dot { transform: scale(1.3); background: var(--saffron); }
+.vs-mk:hover .vs-mk-label, .vs-mk.is-active .vs-mk-label { background: var(--ink); color: #fff; box-shadow: none; }
+.vs-mk:hover .vs-mk-label small, .vs-mk.is-active .vs-mk-label small { color: #d9d3c9; }
+/* the group being visited (a click or the tour): an orange spot that glows and ripples, on top of its neighbours */
+.vs-mk.is-active { z-index: 3; }
+.vs-mk.is-active .vs-mk-dot { min-width: 20px; height: 20px; background: var(--saffron); box-shadow: 0 0 0 3px #fff, 0 0 0 7px rgb(232 115 12 / 0.28), 0 0 30px 12px rgb(232 115 12 / 0.42); }
+.vs-mk.is-active .vs-mk-dot::after { content: ''; position: absolute; inset: -2px; border-radius: 999px; border: 2.5px solid var(--saffron); background: none; z-index: -1; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) { .vs-mk.is-active .vs-mk-dot::after { animation: vs-spot 1.4s ease-out infinite; } }
+@keyframes vs-spot { from { transform: scale(1); opacity: .95; } to { transform: scale(4.2); opacity: 0; } }
+.vs-mk:focus-visible { outline: none; }
+.vs-mk:focus-visible .vs-mk-label { outline: 2px solid var(--saffron); outline-offset: 2px; }
+
+
+/* overlays */
+.vs-map-chip { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; border-radius: 999px; background: rgb(251 250 247 / 0.94); padding: 7px 14px; font-size: 12.5px; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line), 0 4px 14px rgb(0 0 0 / 0.06); }
+.vs-map-chip b { color: var(--ink); font-weight: 700; }
+.vs-map-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; border-radius: 999px; background: var(--ink); color: #fff; padding: 0 14px; font: 600 12.5px var(--text); border: 0; cursor: pointer; box-shadow: 0 4px 14px rgb(0 0 0 / 0.12); }
+.vs-map-btn:disabled { opacity: .5; cursor: default; }
+.vs-map-card { position: absolute; left: 16px; top: 64px; bottom: 16px; width: 300px; overflow-y: auto; border-radius: 22px; background: rgb(251 250 247 / 0.97); padding: 18px 18px 16px; box-shadow: inset 0 0 0 1px var(--line), 0 18px 40px -16px rgb(0 0 0 / 0.3); backdrop-filter: blur(8px); }
+.vs-map-card-x { position: absolute; right: 10px; top: 10px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: var(--paper); border: 0; cursor: pointer; color: var(--ink); }
+.vs-map-stat { border-radius: 14px; background: var(--paper); padding: 8px 4px; }
+.vs-map-stat dt { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.vs-map-stat dd { margin: 2px 0 0; font: 800 18px/1.1 var(--display); color: var(--ink); }
+.vs-map-stat small { font: 500 10px var(--text); color: var(--muted); }
+.vs-map-routes { margin: 6px 0 0; padding: 0; list-style: none; }
+.vs-map-routes li { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 10px; font-size: 12.5px; color: var(--ink-2); }
+.vs-map-routes li small { color: var(--muted); }
+.vs-map-routes li b { color: var(--ink); font-weight: 700; white-space: nowrap; }
+.vs-map-routes li a { color: var(--saffron-deep); display: grid; place-items: center; }
+.vs-map-routes li.is-hot { background: var(--paper); color: var(--ink); }
+.vs-map-city { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; background: var(--card); padding: 7px 8px 7px 14px; font: 600 13px var(--text); color: var(--ink); border: 0; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
+.vs-map-city span { display: grid; place-items: center; min-width: 22px; height: 22px; border-radius: 999px; background: var(--paper); font-size: 11px; }
+.vs-map-city:hover { box-shadow: inset 0 0 0 1px var(--saffron); }
+.vs-map .maplibregl-ctrl-group { border-radius: 14px !important; overflow: hidden; }
+.vs-map .maplibregl-ctrl-attrib { font-size: 10px; background: rgb(251 250 247 / 0.8); }
+@media (max-width: 639px) {
+  .vs-map-card { left: 10px; right: 10px; top: auto; bottom: 10px; width: auto; max-height: 52%; }
+  .vs-mk--group .vs-mk-label { max-width: 150px; }
+}
+
+/* route places on the map (selected group) and how sure each position is */
+.vs-place { pointer-events: none; border-radius: 999px; background: rgb(251 250 247 / 0.92); padding: 1px 7px; font: 600 10.5px/1.5 var(--text); color: var(--ink-2); white-space: nowrap; box-shadow: inset 0 0 0 1px var(--line); }
+.vs-acc { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 999px; vertical-align: 0.05em; margin-right: 3px; }
+.vs-acc--exact { background: #2f9e5b; }
+.vs-acc--approx { background: #e8a10c; }
+.vs-acc--none { background: transparent; box-shadow: inset 0 0 0 1.5px #b9b2a6; }

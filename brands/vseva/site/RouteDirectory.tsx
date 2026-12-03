@@ -6,8 +6,13 @@ import { getSiteData } from './siteData';
 // Public Vihar route finder (landing page section + /vihar-routes). Reads the one public file published by the
 // Super Admin "Refresh route directory" button (netlify/functions/route-directory.js), so it changes only then.
 
-export interface Group { n: string; c: string; cap: string; m: string }
-export type RouteRow = [string, string, number, number[], string | null, string | null]; // from, to, km, groups, via, maps
+// i: the same group's row in leaderboard.json (for the map); absent in files published before the map existed
+export interface Group { n: string; c: string; cap: string; m: string; i?: number }
+// a place on the map: [lat, lng, 'e' exact | 'a' approximate]
+export type RoutePoint = [number, number, string];
+// from, to, km, groups, via, maps, fromPoint, toPoint (points: where the two places are, null when not found; absent in
+// files published before route places were mapped)
+export type RouteRow = [string, string, number, number[], string | null, string | null, (RoutePoint | null)?, (RoutePoint | null)?];
 export interface Directory { v: number; generatedAt: string; stats: { routes: number; groups: number; cities: number }; groups: Group[]; routes: RouteRow[] }
 
 const PUBLIC_SRC = `${import.meta.env.VITE_SUPABASE_URL || ''}/storage/v1/object/public/public-data/route-directory.json`;
