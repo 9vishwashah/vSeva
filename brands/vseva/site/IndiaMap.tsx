@@ -119,8 +119,8 @@ const placed = (r: RouteRow) => Boolean(r[6] && r[7]);
 const sortRoutes = (routes: RouteRow[]) => [...routes].sort((a, b) => Number(placed(b)) - Number(placed(a)) || b[2] - a[2]);
 const shortName = (s: string) => (s.length > 22 ? `${s.slice(0, 21)}…` : s);
 
-const TOUR_FLY_MS = 3000; // the camera's move between tour stops
-const TOUR_STOP_MS = TOUR_FLY_MS + 2000; // the move, then a 2 s look
+const TOUR_FLY_MS = 1500; // the camera's move between tour stops
+const TOUR_STOP_MS = TOUR_FLY_MS + 1000; // the move, then a 1 s look
 const PETALS_MAX = 12;
 type Place = { lat: number; lng: number; name: string };
 type Seg = { n: number; a: Pt; b: Pt; acc: 'e' | 'a' | 'p'; km: number };

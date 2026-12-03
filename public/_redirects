@@ -1,5 +1,6 @@
 # Netlify reads this file before netlify.toml, so every rule that must win over the catch-all lives here.
 # The default Netlify address would otherwise serve a duplicate copy of the site to search engines.
+https://vseva.netlify.app/*      https://vseva.vjas.in/:splat  301!
 https://jcohckudoyd.netlify.app/*  https://vseva.vjas.in/:splat  301!
 /robots.txt             /robots.txt                              200
 /sitemap.xml            /sitemap.xml                             200
