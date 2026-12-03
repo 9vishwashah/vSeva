@@ -21,12 +21,15 @@ interface Props {
   leading?: React.ReactNode;
   /** hide the chevron when the surrounding layout draws its own */
   hideChevron?: boolean;
+  /** change this number to open the sheet from code (e.g. To opens right after From is picked) */
+  openSignal?: number;
 }
 
 // A drop-in for a plain <select>: the closed field looks the same as the form's inputs, and tapping it opens a
 // bottom sheet in the app's theme (frosted peach, saffron selection) instead of the phone's default picker.
-const ThemedSelect: React.FC<Props> = ({ value, onChange, options, placeholder, title, className, disabled, clearable = true, leading, hideChevron }) => {
+const ThemedSelect: React.FC<Props> = ({ value, onChange, options, placeholder, title, className, disabled, clearable = true, leading, hideChevron, openSignal }) => {
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (openSignal && !disabled) setOpen(true); }, [openSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   const [query, setQuery] = useState('');
   useEffect(() => { if (open) setQuery(''); }, [open]);
   const opts: Option[] = options.map(o => (typeof o === 'string' ? { value: o, label: o } : o));

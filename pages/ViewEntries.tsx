@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useCacheRefresh } from '../hooks/useCacheRefresh';
-import { UserProfile, ViharEntry, Organization, UserRole } from '../types';
+import { UserProfile, ViharEntry, Organization, UserRole, UpcomingVihar } from '../types';
 import { dataService } from '../services/dataService';
-import { Search, Calendar, User, MessageCircle, Trash2, Pencil, X } from 'lucide-react';
+import { Search, Calendar, User, MessageCircle, Trash2, Pencil, X, ArrowRightLeft, Users, Clock } from 'lucide-react';
+import { invalidate } from '../services/requestCache';
 import EntryCard from '../components/EntryCard';
 import EntriesSkeleton from '../components/EntriesSkeleton';
 import StatusScreen from '../components/StatusScreen';
@@ -15,9 +16,14 @@ import { supabase } from '../services/supabase';
 interface ViewEntriesProps {
   currentUser: UserProfile;
   onEdit?: (entry: ViharEntry) => void;
+  /** Captain: turn an announced Vihar that has happened into a Vihar Entry */
+  onConvert?: (v: UpcomingVihar) => void;
 }
 
-const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit }) => {
+const sameVihar = (e: ViharEntry, v: UpcomingVihar) =>
+  e.vihar_date === v.vihar_date && e.vihar_from === v.from_location && e.vihar_to === v.to_location;
+
+const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit, onConvert }) => {
   const { showToast } = useToast();
 
   const [entries, setEntries] = useState<ViharEntry[]>([]);
@@ -25,6 +31,9 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit }) => {
   const [loadError, setLoadError] = useState<'offline' | 'error' | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [sevakMap, setSevakMap] = useState<Record<string, string>>({}); // username -> fullname
+  // Captain: announced Vihars whose time has passed and that are not in the ledger yet
+  const [toConvert, setToConvert] = useState<UpcomingVihar[]>([]);
+  const [interestCount, setInterestCount] = useState<Record<string, number>>({});
 
   // Same Vihar Year (VY) segregation as Dashboard/Group Analytics — shared
   // app-wide via ViharYearContext, set only from the Dashboard's selector.
@@ -45,6 +54,7 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit }) => {
 
         let filteredData = (data || []).filter(e => e.status !== 'rejected');
         setEntries(filteredData);
+        if (onConvert && currentUser.role === UserRole.ORG_ADMIN) loadToConvert(filteredData);
 
         // Collect all unique usernames across all entries, then do a single targeted query
         const allUsernames = Array.from(
@@ -90,6 +100,40 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit }) => {
       } finally {
         setLoading(false);
       }
+  };
+
+  // An announced Vihar counts as done once an entry (approved or waiting for approval) has the same date and route.
+  const loadToConvert = async (approved: ViharEntry[]) => {
+    try {
+      const [upcoming, pending] = await Promise.all([
+        dataService.getUpcomingVihars(currentUser.organization_id),
+        dataService.getPendingViharEntries(currentUser.organization_id).catch(() => [] as ViharEntry[]),
+      ]);
+      const now = Date.now();
+      const logged = [...approved, ...(pending || [])];
+      const list = (upcoming as UpcomingVihar[])
+        .filter(v => new Date(`${v.vihar_date}T${v.vihar_time || '00:00:00'}`).getTime() <= now)
+        .filter(v => !logged.some(e => sameVihar(e, v)))
+        .sort((a, b) => b.vihar_date.localeCompare(a.vihar_date));
+      setToConvert(list);
+      if (list.length) {
+        const { data } = await supabase.from('vihar_interests').select('vihar_id').in('vihar_id', list.map(v => v.id));
+        const counts: Record<string, number> = {};
+        (data || []).forEach((r: any) => { counts[r.vihar_id] = (counts[r.vihar_id] || 0) + 1; });
+        setInterestCount(counts);
+      }
+    } catch (err) {
+      console.error('Could not load announced Vihars to convert', err);
+    }
+  };
+
+  const deleteAnnounced = async (v: UpcomingVihar) => {
+    if (!window.confirm(`Delete the announced Vihar ${v.from_location} → ${v.to_location}? It is removed for every Sevak and cannot be undone.`)) return;
+    const { data, error } = await supabase.from('upcoming_vihars').delete().eq('id', v.id).select('id');
+    if (error || !data?.length) { showToast(error?.message || 'Only the Captain who announced this Vihar can delete it', 'error'); return; }
+    invalidate(`upcomingVihars:${currentUser.organization_id}`);
+    setToConvert(l => l.filter(x => x.id !== v.id));
+    showToast('Announced Vihar deleted', 'success');
   };
 
   useEffect(() => {
@@ -183,6 +227,43 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit }) => {
         <StatusScreen variant={loadError} onRetry={() => fetchData()} />
       ) : (
         <>
+          {/* Announced Vihars that have happened: one tap turns each into an entry */}
+          {toConvert.filter(v => isDateInViharYear(v.vihar_date, selectedVY)).length > 0 && (
+            <section aria-labelledby="convert-title" className="space-y-2.5">
+              <div className="flex items-center gap-2.5 px-1">
+                <h2 id="convert-title" className="text-xs font-extrabold tracking-wide text-ink uppercase shrink-0">Announced Vihars to record</h2>
+                <div className="flex-1 h-px bg-[#EEE8E1]" />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {toConvert.filter(v => isDateInViharYear(v.vihar_date, selectedVY)).map(v => (
+                  <div key={v.id} className="rounded-card bg-block-lavender p-4 space-y-3 ring-1 ring-inset ring-ink/10">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="inline-flex items-center h-6 px-2.5 rounded-full bg-ink text-white text-[11px] font-bold uppercase tracking-wide">Upcoming Vihar · done</span>
+                        <p className="display text-[1.2rem] font-bold text-ink mt-2 m-0 truncate">{v.from_location} → {v.to_location}</p>
+                      </div>
+                      {v.created_by === currentUser.id && (
+                        <button type="button" onClick={() => deleteAnnounced(v)} aria-label="Delete this announced Vihar" title="Delete"
+                          className="shrink-0 w-9 h-9 rounded-full bg-white/70 text-err flex items-center justify-center hover:bg-white active:scale-95"><Trash2 size={15} /></button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-semibold text-ink">
+                      <span className="flex items-center gap-1"><Clock size={13} />{v.vihar_date.split('-').reverse().join('-')} · <span className="capitalize">{v.vihar_type}</span></span>
+                      {(v.sadhu_count > 0 || v.sadhvi_count > 0) && (
+                        <span>{[v.sadhu_count > 0 ? `${v.sadhu_count} Sadhu` : '', v.sadhvi_count > 0 ? `${v.sadhvi_count} Sadhvi` : ''].filter(Boolean).join(' · ')}</span>
+                      )}
+                      <span className="flex items-center gap-1"><Users size={13} />{interestCount[v.id] || 0} Interested</span>
+                    </div>
+                    <button type="button" onClick={() => onConvert?.(v)}
+                      className="w-full h-11 rounded-full bg-ink text-white font-semibold flex items-center justify-center gap-2 active:translate-y-px">
+                      <ArrowRightLeft size={16} /> Convert to Entry
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Desktop Table View */}
           <div className="hidden md:block bg-surface rounded-xl shadow-sm border border-line overflow-hidden min-h-[300px]">
             <div className="overflow-x-auto">

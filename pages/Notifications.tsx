@@ -1,9 +1,9 @@
 import { updateNotifications } from '../services/notificationsStore';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../services/supabase';
 import { dataService } from '../services/dataService';
 import { UpcomingVihar, UserProfile, UserNotification } from '../types';
-import ViharAlertCard from '../components/ViharAlertCard';
+import ViharAlertCard, { viharNumbers } from '../components/ViharAlertCard';
 import { Bell, MapPin, ChevronDown, ChevronRight, Check, Users, KeyRound, Siren, MessageCircle, ClipboardCheck, CheckCircle2, XCircle, Cake, BellRing, Footprints, Info } from 'lucide-react';
 import { getNotificationTarget } from '../services/notificationRouting';
 import ResetSevakPasswordModal from '../components/ResetSevakPasswordModal';
@@ -125,6 +125,9 @@ const Notifications: React.FC<NotificationsProps> = ({ currentUser, highlightVih
     }
   };
 
+  const numbers = useMemo(() => viharNumbers([...upcoming, ...past]), [upcoming, past]);
+  const changed = (v: UpcomingVihar) => { setUpcoming(l => l.map(x => (x.id === v.id ? v : x))); setPast(l => l.map(x => (x.id === v.id ? v : x))); };
+  const deleted = (id: string) => { setUpcoming(l => l.filter(x => x.id !== id)); setPast(l => l.filter(x => x.id !== id)); };
   const featured = upcoming[0];
   // Every upcoming Vihar gets its own actionable card (Interested + Share),
   // including the soonest one — the gradient banner above is decorative only,
@@ -310,7 +313,7 @@ const Notifications: React.FC<NotificationsProps> = ({ currentUser, highlightVih
           {restUpcoming.length > 0 && (
             <div className="space-y-3">
               {restUpcoming.map(v => (
-                <ViharAlertCard key={v.id} vihar={v} currentUser={currentUser} contacts={contacts} highlighted={v.id === highlightViharId} />
+                <ViharAlertCard key={v.id} vihar={v} currentUser={currentUser} contacts={contacts} highlighted={v.id === highlightViharId} viharNo={numbers[v.id]} onChanged={changed} onDeleted={deleted} />
               ))}
             </div>
           )}
@@ -335,7 +338,7 @@ const Notifications: React.FC<NotificationsProps> = ({ currentUser, highlightVih
               {showPast && (
                 <div className="space-y-3">
                   {past.map(v => (
-                    <ViharAlertCard key={v.id} vihar={v} currentUser={currentUser} contacts={contacts} isPast highlighted={v.id === highlightViharId} />
+                    <ViharAlertCard key={v.id} vihar={v} currentUser={currentUser} contacts={contacts} isPast highlighted={v.id === highlightViharId} viharNo={numbers[v.id]} onDeleted={deleted} />
                   ))}
                 </div>
               )}

@@ -1,20 +1,18 @@
 import React, { useState, useEffect, useRef, useMemo, Suspense, lazy } from 'react';
-import { UserProfile, ViharEntry, UserRole, Organization, AreaRoute } from '../types';
+import { UserProfile, ViharEntry, UserRole, Organization, AreaRoute, UpcomingVihar } from '../types';
 import { dataService } from '../services/dataService';
 import UpcomingViharCard from '../components/UpcomingViharCard';
+import AnnounceViharModal from '../components/AnnounceViharModal';
 import Avatar from '../components/Avatar';
 import SankalpRing from '../components/SankalpRing';
 import { useMySankalp, useOrgSankalp } from '../services/sankalpService';
 import { useCacheRefresh } from '../hooks/useCacheRefresh';
 import { invalidate } from '../services/requestCache';
-import DateInputDMY from '../components/DateInputDMY';
 import ViharYearSelector from '../components/ViharYearSelector';
 import Modal from '../components/Modal';
 import StatusScreen from '../components/StatusScreen';
 import { Users, MapPin, Footprints, Download, FileText, Table, Activity, AlertCircle, X, Plus, Handshake, Medal, Crown, Shield, Flame, Calendar, SlidersHorizontal, Loader2, Share2, ChevronRight, Route } from 'lucide-react';
-import ThemedSelect from '../components/ThemedSelect';
 import { StatBlock } from '../components/core';
-import { placeOptions, type PlaceAliases } from '../services/placeAliases';
 import { BRAND } from '@brand';
 import { useToast } from '../context/ToastContext';
 import { useViharYear } from '../context/ViharYearContext';
@@ -139,68 +137,8 @@ const Dashboard: React.FC<DashboardProps> = ({ currentUser, navigateToProfile, n
 
   const [isAlertOpen, setIsAlertOpen] = useState(false);
   const [availableRoutes, setAvailableRoutes] = useState<AreaRoute[]>([]);
-  const [uniqueAreas, setUniqueAreas] = useState<string[]>([]);
-  const [placeAliases, setPlaceAliases] = useState<PlaceAliases>({});
+  const [justAnnounced, setJustAnnounced] = useState<UpcomingVihar | null>(null); // shown on the card at once, before any reload
 
-  const [alertData, setAlertData] = useState({ date: toLocalDateKey(new Date()), time: '06:00', from: '', to: '', type: 'morning', routeKind: 'internal' as 'internal' | 'highway', sadhu: 0, sadhvi: 0, samuday: '', names: '', wheelchair: false, wheelchairCount: 1, carSeva: false, contactName: '', contactPhone: '', police: false });
-
-  // a double tap must not announce the same Vihar (and notify the whole group) twice
-  const alertSubmittingRef = useRef(false);
-  const handleCreateAlert = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (alertSubmittingRef.current) return;
-    if (!alertData.from || !alertData.to) {
-      showToast('Select both From and To locations', 'warning');
-      return;
-    }
-    if (alertData.contactPhone && alertData.contactPhone.length !== 10) {
-      showToast('Emergency contact number must be 10 digits', 'error');
-      return;
-    }
-    alertSubmittingRef.current = true;
-    setIsLoading(true);
-    try {
-      console.log("Triggering create_upcoming_alert RPC with data:", alertData);
-      const { data: rpcData, error } = await supabase.rpc('create_upcoming_alert', {
-        vihar_date_input: alertData.date,
-        vihar_time_input: alertData.time,
-        from_loc: alertData.from,
-        to_loc: alertData.to,
-        v_type: alertData.type,
-        s_count: Number(alertData.sadhu),
-        sv_count: Number(alertData.sadhvi),
-        p_samuday: alertData.samuday.trim() || null,
-        p_sadhu_sadhvi_names: alertData.names.trim() || null,
-        p_wheelchair_required: alertData.wheelchair,
-        p_wheelchair_count: alertData.wheelchair ? Math.max(1, Number(alertData.wheelchairCount) || 1) : null,
-        p_car_seva_required: alertData.carSeva,
-        p_emergency_contact_name: alertData.contactName.trim() || null,
-        p_emergency_contact_phone: alertData.contactPhone || null,
-        p_police_security: alertData.police,
-        ...(BRAND.viharEntryExtras ? { p_route_kind: alertData.routeKind } : {}),
-      });
-
-      if (error) {
-        console.error("RPC Error:", error);
-        alert(`Failed to trigger alert! Error: ${JSON.stringify(error)}`);
-        throw error;
-      };
-
-      console.log("RPC Success. Data:", rpcData);
-      invalidate(`upcomingVihars:${currentUser.organization_id}`); // the new alert shows at once, not after the cache time
-      showToast(`Alert sent with Priority!`, 'success');
-      setIsAlertOpen(false);
-      // Reset form
-      setAlertData({ date: toLocalDateKey(new Date()), time: '06:00', from: '', to: '', type: 'morning', routeKind: 'internal' as 'internal' | 'highway', sadhu: 0, sadhvi: 0, samuday: '', names: '', wheelchair: false, wheelchairCount: 1, carSeva: false, contactName: '', contactPhone: '', police: false });
-    } catch (err: any) {
-      console.error("Catch Error:", err);
-      alert(`System Error: ${err.message || "Unknown error occurred"}`);
-      showToast(err.message || "Failed to create alert", 'error');
-    } finally {
-      setIsLoading(false);
-      alertSubmittingRef.current = false;
-    }
-  };
 
   // silent = a background refresh after the screen already showed on-device data: no skeletons, no error screen.
   const loadData = async (silent = false) => {
@@ -240,15 +178,6 @@ const Dashboard: React.FC<DashboardProps> = ({ currentUser, navigateToProfile, n
         setOrgDetails(org);
         setAvailableRoutes(routes);
 
-        // Extract Unique Areas
-        const areas = new Set<string>();
-        routes.forEach(r => {
-          areas.add(r.from_name);
-          areas.add(r.to_name);
-        });
-        setUniqueAreas(Array.from(areas).sort());
-        // short forms for long place names (Alert Vihar's From / To search by them)
-        dataService.getPlaceAliases(currentUser.organization_id).then(setPlaceAliases).catch(() => {});
 
         // Create username -> fullname map for Synergy display
         // (the roster above already includes inactive members, so it covers every name the old
@@ -895,142 +824,7 @@ const Dashboard: React.FC<DashboardProps> = ({ currentUser, navigateToProfile, n
         </div>
       </Modal>
 
-      {/* Alert Modal */}
-      <Modal open={isAlertOpen} onClose={() => setIsAlertOpen(false)}>
-            <div className="p-5 flex justify-between items-center gap-3 shrink-0 border-b border-line">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-brand text-ink flex items-center justify-center shrink-0">
-                  <MapPin size={20} />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="display text-[1.45rem] font-bold text-ink">Announce Upcoming Vihar</h3>
-                  <p className="text-[13px] text-ink-2 mt-0.5">Every Sevak gets notified instantly</p>
-                </div>
-              </div>
-              <button type="button" onClick={() => setIsAlertOpen(false)} aria-label="Close" className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-sunken text-ink hover:bg-line transition-colors shrink-0">
-                <X size={18} />
-              </button>
-            </div>
-
-            <form id="alertViharForm" onSubmit={handleCreateAlert} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-ink-2 mb-1.5">Date</label>
-                  <DateInputDMY required aria-label="Alert Vihar date" className="w-full h-12 px-4 rounded-field bg-white ring-1 ring-inset ring-line font-medium text-[16px]"
-                    value={alertData.date} onChange={v => setAlertData({ ...alertData, date: v })} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-ink-2 mb-1.5">Time</label>
-                  <input type="time" required className="w-full h-12 px-4 rounded-field bg-white ring-1 ring-inset ring-line outline-none focus:ring-2 focus:ring-ink font-medium text-ink text-[16px] placeholder:text-ink-3/70"
-                    value={alertData.time} onChange={e => setAlertData({ ...alertData, time: e.target.value })} />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-ink-2 mb-1.5">{BRAND.viharEntryExtras ? 'Vihar Session' : 'Type'}</label>
-                <div className="flex gap-1 bg-sunken p-1 rounded-full">
-                  {(['morning', 'evening'] as const).map(t => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setAlertData({ ...alertData, type: t })}
-                      className={`flex-1 h-10 rounded-full text-sm font-semibold capitalize transition-colors ${alertData.type === t ? 'bg-brand text-ink' : 'text-ink-2'}`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {BRAND.viharEntryExtras && (
-                <div>
-                  <label className="block text-sm font-medium text-ink-2 mb-1.5">Vihar Type</label>
-                  <div className="flex gap-1 bg-sunken p-1 rounded-full">
-                    {(['internal', 'highway'] as const).map(k => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => setAlertData({ ...alertData, routeKind: k })}
-                        className={`flex-1 h-10 rounded-full text-sm font-semibold capitalize transition-colors ${alertData.routeKind === k ? 'bg-brand text-ink' : 'text-ink-2'}`}
-                      >
-                        {k}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-ink-2 mb-1.5">From</label>
-                  <ThemedSelect value={alertData.from} onChange={v => setAlertData({ ...alertData, from: v, to: '' })} options={placeOptions(uniqueAreas, placeAliases)} placeholder="Start Location" title="Vihar From" clearable={false} className="w-full h-12 px-4 rounded-field bg-white ring-1 ring-inset ring-line outline-none focus:ring-2 focus:ring-ink font-medium text-ink text-[16px] placeholder:text-ink-3/70" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-ink-2 mb-1.5">To</label>
-                  <ThemedSelect value={alertData.to} onChange={v => setAlertData({ ...alertData, to: v })} options={placeOptions(uniqueAreas.filter(a => a !== alertData.from), placeAliases)} placeholder="End Location" title="Vihar To" disabled={!alertData.from} clearable={false} className="w-full h-12 px-4 rounded-field bg-white ring-1 ring-inset ring-line outline-none focus:ring-2 focus:ring-ink font-medium text-ink text-[16px] placeholder:text-ink-3/70" />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-ink-2 mb-1.5">Sadhu Bhagwan</label>
-                  <input type="number" min="0" className="w-full h-12 px-4 rounded-field bg-white ring-1 ring-inset ring-line outline-none focus:ring-2 focus:ring-ink font-medium text-ink text-[16px] placeholder:text-ink-3/70"
-                    value={alertData.sadhu} onChange={e => setAlertData({ ...alertData, sadhu: Number(e.target.value) })} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-ink-2 mb-1.5">Sadhviji Bhagwan</label>
-                  <input type="number" min="0" className="w-full h-12 px-4 rounded-field bg-white ring-1 ring-inset ring-line outline-none focus:ring-2 focus:ring-ink font-medium text-ink text-[16px] placeholder:text-ink-3/70"
-                    value={alertData.sadhvi} onChange={e => setAlertData({ ...alertData, sadhvi: Number(e.target.value) })} />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-ink-2 mb-1.5">Name of Samuday</label>
-                <input type="text" maxLength={120} placeholder="e.g. Tapagachchh" className="w-full h-12 px-4 rounded-field bg-white ring-1 ring-inset ring-line outline-none focus:ring-2 focus:ring-ink font-medium text-ink text-[16px] placeholder:text-ink-3/70"
-                  value={alertData.samuday} onChange={e => setAlertData({ ...alertData, samuday: e.target.value })} />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-ink-2 mb-1.5">Name of Sadhu / Sadhvi</label>
-                <textarea rows={2} maxLength={500} placeholder="Names of the Maharaj Saheb / Sadhviji" className="w-full py-3 px-4 rounded-field bg-white ring-1 ring-inset ring-line outline-none focus:ring-2 focus:ring-ink font-medium text-ink text-[16px] placeholder:text-ink-3/70 resize-none"
-                  value={alertData.names} onChange={e => setAlertData({ ...alertData, names: e.target.value })} />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <AlertYesNo label="Wheelchair required" value={alertData.wheelchair} onChange={v => setAlertData({ ...alertData, wheelchair: v })} />
-                {alertData.wheelchair ? (
-                  <div>
-                    <label className="block text-sm font-medium text-ink-2 mb-1.5">How many?</label>
-                    <input type="number" min={1} max={50} required className="w-full h-12 px-4 rounded-field bg-white ring-1 ring-inset ring-line outline-none focus:ring-2 focus:ring-ink font-medium text-ink text-[16px] placeholder:text-ink-3/70"
-                      value={alertData.wheelchairCount} onChange={e => setAlertData({ ...alertData, wheelchairCount: Number(e.target.value) })} />
-                  </div>
-                ) : <div />}
-                <AlertYesNo label="Car Seva required" value={alertData.carSeva} onChange={v => setAlertData({ ...alertData, carSeva: v })} />
-                <AlertYesNo label="Police security opted" value={alertData.police} onChange={v => setAlertData({ ...alertData, police: v })} />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-ink-2 mb-1.5">Emergency Contact Person</label>
-                  <input type="text" maxLength={80} placeholder="Name" className="w-full h-12 px-4 rounded-field bg-white ring-1 ring-inset ring-line outline-none focus:ring-2 focus:ring-ink font-medium text-ink text-[16px] placeholder:text-ink-3/70"
-                    value={alertData.contactName} onChange={e => setAlertData({ ...alertData, contactName: e.target.value })} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-ink-2 mb-1.5">Their Mobile</label>
-                  <input type="tel" inputMode="numeric" maxLength={10} placeholder="10 digits" className="w-full h-12 px-4 rounded-field bg-white ring-1 ring-inset ring-line outline-none focus:ring-2 focus:ring-ink font-medium text-ink text-[16px] placeholder:text-ink-3/70"
-                    value={alertData.contactPhone} onChange={e => setAlertData({ ...alertData, contactPhone: e.target.value.replace(/\D/g, '').slice(0, 10) })} />
-                </div>
-              </div>
-            </form>
-
-            <div className="p-4 sm:p-5 border-t border-line flex gap-3 shrink-0">
-              <button type="button" onClick={() => setIsAlertOpen(false)} className="flex-1 h-12 rounded-full bg-surface ring-1 ring-inset ring-line text-ink font-semibold hover:bg-white transition-colors">Cancel</button>
-              <button type="submit" form="alertViharForm" disabled={isLoading} className="flex-[1.4] flex items-center justify-center gap-2 h-12 rounded-full bg-brand hover:bg-brand-600 text-ink font-semibold transition active:translate-y-px disabled:opacity-60">
-                {isLoading ? <Loader2 size={18} className="animate-spin" /> : <MapPin size={18} />}
-                {isLoading ? 'Sending...' : 'Send Alert to All'}
-              </button>
-            </div>
-      </Modal>
+      <AnnounceViharModal open={isAlertOpen} onClose={() => setIsAlertOpen(false)} currentUser={currentUser} onSaved={setJustAnnounced} />
 
       {/* Active Sevaks Modal */}
       <Modal open={showActiveSevaksModal} onClose={() => setShowActiveSevaksModal(false)} maxWidth="max-w-md" className="relative">
@@ -1295,7 +1089,7 @@ const Dashboard: React.FC<DashboardProps> = ({ currentUser, navigateToProfile, n
         periodLabel={selectedVY.label}
       />
 
-      <UpcomingViharCard currentUser={currentUser} onViewAll={navigateToNotifications} />
+      <UpcomingViharCard currentUser={currentUser} onViewAll={navigateToNotifications} justAnnounced={justAnnounced} />
 
       {/* Stats section */}
       <div className="max-w-4xl space-y-3">
@@ -1472,25 +1266,5 @@ const Dashboard: React.FC<DashboardProps> = ({ currentUser, navigateToProfile, n
   );
 };
 
-// A labelled Yes / No switch for the Alert Vihar form.
-const AlertYesNo: React.FC<{ label: string; value: boolean; onChange: (v: boolean) => void }> = ({ label, value, onChange }) => (
-  <div>
-    <label className="block text-sm font-medium text-ink-2 mb-1.5">{label}</label>
-    <div className="flex gap-1 bg-sunken p-1 rounded-full" role="radiogroup" aria-label={label}>
-      {[true, false].map(v => (
-        <button
-          key={String(v)}
-          type="button"
-          role="radio"
-          aria-checked={value === v}
-          onClick={() => onChange(v)}
-          className={`flex-1 h-10 rounded-full text-sm font-semibold transition-colors ${value === v ? 'bg-brand text-ink' : 'text-ink-2'}`}
-        >
-          {v ? 'Yes' : 'No'}
-        </button>
-      ))}
-    </div>
-  </div>
-);
 
 export default Dashboard;

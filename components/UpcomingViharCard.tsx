@@ -1,52 +1,64 @@
-import React, { useState, useEffect } from 'react';
-import { supabase } from '../services/supabase';
+import React, { useState, useEffect, useMemo } from 'react';
 import { dataService } from '../services/dataService';
 import { UpcomingVihar, UserProfile } from '../types';
 import { ArrowRight } from 'lucide-react';
-import ViharAlertCard from './ViharAlertCard';
+import ViharAlertCard, { viharNumbers } from './ViharAlertCard';
 
 interface UpcomingViharCardProps {
   currentUser: UserProfile;
   onViewAll?: () => void;
+  /** a Vihar the Captain has just announced: shown at once, before the list reloads */
+  justAnnounced?: UpcomingVihar | null;
 }
+
+const whenOf = (v: UpcomingVihar) => new Date(`${v.vihar_date}T${v.vihar_time || '00:00:00'}`).getTime();
 
 // Dashboard teaser: shows only the single soonest upcoming Vihar.
 // The full list (every alert, past and upcoming) lives on the Notifications page.
-const UpcomingViharCard: React.FC<UpcomingViharCardProps> = ({ currentUser, onViewAll }) => {
-  const [vihar, setVihar] = useState<UpcomingVihar | null>(null);
+const UpcomingViharCard: React.FC<UpcomingViharCardProps> = ({ currentUser, onViewAll, justAnnounced }) => {
+  const [list, setList] = useState<UpcomingVihar[]>([]);
   const [contacts, setContacts] = useState<Record<string, { full_name: string; mobile: string }>>({});
-  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
 
+  const load = async () => {
+    const [vihars, contactsMap] = await Promise.all([
+      dataService.getUpcomingVihars(currentUser.organization_id).catch(() => null),
+      dataService.getOrgSevakContacts(currentUser.organization_id).catch(() => ({})),
+    ]);
+    setContacts(contactsMap as any);
+    if (vihars) setList(vihars as UpcomingVihar[]);
+    setLoaded(true);
+  };
+
+  useEffect(() => { load(); }, [currentUser.organization_id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a new announcement: show it straight away, then reload behind it (fills in anything the server added)
   useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      const [viharsRes, contactsMap] = await Promise.all([
-        dataService.getUpcomingVihars(currentUser.organization_id).then(data => ({ data, error: null }), error => ({ data: null, error })),
-        dataService.getOrgSevakContacts(currentUser.organization_id),
-      ]);
-
-      setContacts(contactsMap);
-
-      const { data, error } = viharsRes;
-      if (!error && data) {
-        const now = new Date();
-        const next = (data as UpcomingVihar[]).find(v => {
-          const when = new Date(`${v.vihar_date}T${v.vihar_time || '00:00:00'}`);
-          return when > now;
-        });
-        setVihar(next || null);
-      }
-      setLoading(false);
-    };
-
+    if (!justAnnounced?.id) return;
+    setList(l => [...l.filter(v => v.id !== justAnnounced.id), justAnnounced]);
     load();
-  }, [currentUser.organization_id]);
+  }, [justAnnounced]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (loading || !vihar) return null;
+  const numbers = useMemo(() => viharNumbers(list), [list]);
+  const vihar = useMemo(() => {
+    const now = Date.now();
+    return list.filter(v => whenOf(v) > now).sort((a, b) => whenOf(a) - whenOf(b))[0] || null;
+  }, [list]);
+
+  if (!loaded && !justAnnounced) return null;
+  if (!vihar) return null;
 
   return (
     <div className="space-y-2">
-      <ViharAlertCard vihar={vihar} currentUser={currentUser} contacts={contacts} />
+      <ViharAlertCard
+        key={vihar.id}
+        vihar={vihar}
+        currentUser={currentUser}
+        contacts={contacts}
+        viharNo={numbers[vihar.id]}
+        onChanged={v => setList(l => l.map(x => (x.id === v.id ? v : x)))}
+        onDeleted={id => setList(l => l.filter(x => x.id !== id))}
+      />
       {onViewAll && (
         <button
           onClick={onViewAll}

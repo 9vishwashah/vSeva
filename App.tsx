@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { supabase, storedSessionUserId } from './services/supabase';
-import { UserRole, UserProfile, ViharEntry, Organization, UserNotification } from './types';
+import { UserRole, UserProfile, ViharEntry, Organization, UserNotification, UpcomingVihar } from './types';
 import { getNotificationTarget } from './services/notificationRouting';
 import { dataService } from './services/dataService';
 import { brandAccessError } from './services/brandAccess';
@@ -87,6 +87,8 @@ const App: React.FC = () => {
   // read by the update reload in index.tsx, so the app reopens on the same page
   useEffect(() => { (window as any).__appCurrentPage = currentPage; }, [currentPage]);
   const [editingEntry, setEditingEntry] = useState<ViharEntry | null>(null);
+  // an announced (Upcoming) Vihar that has happened, being turned into a Vihar Entry
+  const [convertingVihar, setConvertingVihar] = useState<UpcomingVihar | null>(null);
   const [channelOrgId, setChannelOrgId] = useState<string | null>(null);
   const [sosId, setSosId] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -125,7 +127,14 @@ const App: React.FC = () => {
   }, [pendingViharId]);
 
   const handleEditEntry = (entry: ViharEntry) => {
+    setConvertingVihar(null);
     setEditingEntry(entry);
+    setCurrentPage('new-entry');
+  };
+
+  const handleConvertVihar = (v: UpcomingVihar) => {
+    setEditingEntry(null);
+    setConvertingVihar(v);
     setCurrentPage('new-entry');
   };
 
@@ -133,6 +142,7 @@ const App: React.FC = () => {
   const handleSetCurrentPage = (page: string) => {
     if (page !== 'new-entry') {
       setEditingEntry(null);
+      setConvertingVihar(null);
     }
     if (page !== 'channel') {
       setChannelOrgId(null);
@@ -200,7 +210,7 @@ const App: React.FC = () => {
         // 4. Step back to the previous in-app page, if any.
         const previous = pageHistoryRef.current.pop();
         if (previous) {
-          if (previous !== 'new-entry') setEditingEntry(null);
+          if (previous !== 'new-entry') { setEditingEntry(null); setConvertingVihar(null); }
           setCurrentPage(previous);
           return;
         }
@@ -573,24 +583,29 @@ const App: React.FC = () => {
           <NewEntry
             currentUser={user}
             entry={editingEntry || undefined}
+            fromUpcoming={convertingVihar || undefined}
             onCancel={() => {
               // A Captain correcting a pending/rejected submission returns to the
               // review queue; every other case returns where it did before.
               const isReviewingPending = !!editingEntry && editingEntry.status && editingEntry.status !== 'approved';
               const backTo = isReviewingPending
                 ? 'pending-approvals'
-                : editingEntry
+                : editingEntry || convertingVihar
                   ? 'view-entries'
                   : (user.role === UserRole.SEVAK ? 'my-vihars' : 'dashboard');
               setEditingEntry(null);
+              setConvertingVihar(null);
               setCurrentPage(backTo);
             }}
             onSubmit={() => {
               const isReviewingPending = !!editingEntry && editingEntry.status && editingEntry.status !== 'approved';
               const backTo = isReviewingPending
                 ? 'pending-approvals'
-                : (user.role === UserRole.SEVAK ? 'my-vihars' : 'dashboard');
+                : convertingVihar
+                  ? 'view-entries'
+                  : (user.role === UserRole.SEVAK ? 'my-vihars' : 'dashboard');
               setEditingEntry(null);
+              setConvertingVihar(null);
               setCurrentPage(backTo);
             }}
           />
@@ -630,7 +645,7 @@ const App: React.FC = () => {
           <Statistics currentUser={user} />
         )}
         {currentPage === 'view-entries' && user.role === UserRole.ORG_ADMIN && (
-          <ViewEntries currentUser={user} onEdit={handleEditEntry} />
+          <ViewEntries currentUser={user} onEdit={handleEditEntry} onConvert={handleConvertVihar} />
         )}
 
         {currentPage === 'profile' && (

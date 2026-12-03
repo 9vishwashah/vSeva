@@ -1,7 +1,8 @@
 import DateInputDMY from '../components/DateInputDMY';
 import React, { useState, useEffect, useRef } from 'react';
 import { dataService } from '../services/dataService';
-import { UserProfile, UserRole, ViharEntry, AreaRoute } from '../types';
+import { UserProfile, UserRole, ViharEntry, AreaRoute, UpcomingVihar } from '../types';
+import { supabase } from '../services/supabase';
 import { Save, Loader2, MapPin, Search, X, Users, ChevronDown, Map, ChevronLeft, Clock, ImagePlus } from 'lucide-react';
 import { BRAND } from '@brand';
 import { useToast } from '../context/ToastContext';
@@ -16,6 +17,8 @@ interface NewEntryProps {
   onSubmit: () => void;
   onCancel?: () => void;  // Go back without saving
   entry?: ViharEntry; // If provided, edit mode
+  /** an announced (Upcoming) Vihar that has happened: its details and the Sevaks who marked Interested fill the form */
+  fromUpcoming?: UpcomingVihar;
 }
 
 const TOTAL_STEPS = 4;
@@ -33,7 +36,7 @@ const StepCard: React.FC<{ n: number; title: string; children: React.ReactNode }
   </div>
 );
 
-const NewEntry: React.FC<NewEntryProps> = ({ currentUser, onSubmit, onCancel, entry: editEntry }) => {
+const NewEntry: React.FC<NewEntryProps> = ({ currentUser, onSubmit, onCancel, entry: editEntry, fromUpcoming }) => {
 
   const isEditing = !!editEntry;
   // A Captain reviewing/correcting a Sevak's pending submission — editing here must
@@ -147,6 +150,40 @@ const NewEntry: React.FC<NewEntryProps> = ({ currentUser, onSubmit, onCancel, en
       });
     }
   }, [editEntry]);
+
+  // Converting an announced Vihar: everything it already says goes into the form, so the Captain only checks
+  // each step and taps Next (and adds or removes Sevaks if the actual group was different).
+  useEffect(() => {
+    if (!fromUpcoming || editEntry) return;
+    const v = fromUpcoming;
+    setFormData(prev => ({
+      ...prev,
+      vihar_date: v.vihar_date,
+      vihar_type: v.vihar_type,
+      vihar_from: v.from_location,
+      vihar_to: v.to_location,
+      group_sadhu: v.sadhu_count > 0,
+      no_sadhubhagwan: v.sadhu_count || 0,
+      group_sadhvi: v.sadhvi_count > 0,
+      no_sadhvijibhagwan: v.sadhvi_count || 0,
+      samuday: v.samuday || '',
+      wheelchair: !!v.wheelchair_required,
+      car_seva: !!v.car_seva_required,
+      ...(BRAND.viharEntryExtras ? { route_kind: v.route_kind ?? 'internal', mukhya_bhagwant: v.sadhu_sadhvi_names || '' } : {}),
+    }));
+  }, [fromUpcoming?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ...and the Sevaks who marked "I'm Interested" become the Vihar's Sevaks (once the Sevak list has loaded)
+  const interestedFilledRef = useRef(false);
+  useEffect(() => {
+    if (!fromUpcoming || editEntry || interestedFilledRef.current || orgSevaks.length === 0) return;
+    interestedFilledRef.current = true;
+    supabase.from('vihar_interests').select('user_id').eq('vihar_id', fromUpcoming.id).then(({ data }) => {
+      const ids = new Set((data || []).map((r: any) => r.user_id));
+      const usernames = orgSevaks.filter(s => ids.has(s.id)).map(s => s.username);
+      if (usernames.length) setFormData(prev => ({ ...prev, sevaks: Array.from(new Set([...(prev.sevaks || []), ...usernames])) }));
+    });
+  }, [fromUpcoming?.id, orgSevaks]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   // Distance Calculation
@@ -433,7 +470,7 @@ const NewEntry: React.FC<NewEntryProps> = ({ currentUser, onSubmit, onCancel, en
       {/* Header */}
       <div className="px-1">
         <h2 className="display text-[2.1rem] sm:text-[2.6rem] font-extrabold text-ink">
-          {isReviewingPending ? 'Review & Correct Submission' : isEditing ? 'Edit Vihar Entry' : isSevakSubmission ? 'Submit Vihar for Approval' : 'New Vihar Entry'}
+          {isReviewingPending ? 'Review & Correct Submission' : isEditing ? 'Edit Vihar Entry' : fromUpcoming ? 'Convert Upcoming Vihar to Entry' : isSevakSubmission ? 'Submit Vihar for Approval' : 'New Vihar Entry'}
         </h2>
         {isSevakSubmission && (
           <p className="text-[15px] text-ink-2 mt-2">
