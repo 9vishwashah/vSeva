@@ -4,8 +4,10 @@ import { BRAND } from '@brand';
 //
 // 1. Live updates (like Instagram): every website deploy also publishes the app's screens as a bundle
 //    (scripts/app-update-bundle.mjs → /app-update/<brand>.json + zip). The app checks on start and whenever it
-//    comes back to the foreground, downloads a newer bundle quietly, and switches to it the next time it has
-//    been in the background for 10 minutes or is reopened, so nobody loses a half-filled form. A bundle that
+//    comes back to the foreground and downloads a newer bundle quietly. It switches to it the next time the app
+//    is opened fresh (applyDownloadedOnLaunch, before anyone has typed anything), or while in use after 10 minutes
+//    in the background, so nobody loses a half-filled form. (The updater's own 10-minute "background" condition
+//    alone never applied on a reopen, so a swiped-away app kept running the old version for days.) A bundle that
 //    fails to start is rolled back automatically by the updater (notifyAppReady below never arrives).
 //    Uses @capgo/capacitor-updater in self-hosted manual mode: no Capgo account, nothing is sent to Capgo.
 //
@@ -48,13 +50,32 @@ async function checkLiveUpdate(): Promise<void> {
     if (!bundle) {
       bundle = await CapacitorUpdater.download({ url: new URL(m.url, BRAND.siteUrl).href, version: m.build, checksum: m.checksum });
     }
-    // switch on the next restart, or after 10 minutes in the background (never mid-task)
+    // while in use: switch after 10 minutes in the background (never mid-task); a fresh open switches at once
+    // (applyDownloadedOnLaunch)
     await CapacitorUpdater.setMultiDelay({ delayConditions: [{ kind: 'background', value: String(10 * 60 * 1000) }] });
     await CapacitorUpdater.next({ id: bundle.id });
   } catch (err) {
     console.warn('[live-update] check failed', err); // offline or server hiccup: try again next time
   } finally {
     checking = false;
+  }
+}
+
+// Opened fresh with a newer version already downloaded: switch to it now, while the first screen is loading and
+// nothing can be lost. Returns true when the app is reloading into it.
+async function applyDownloadedOnLaunch(CapacitorUpdater: any): Promise<boolean> {
+  try {
+    const { bundles } = await CapacitorUpdater.list();
+    const ready = (bundles || [])
+      .filter((b: any) => /^\d{12}$/.test(b.version) && b.version > __APP_BUILD__ && (b.status === 'success' || b.status === 'pending'))
+      .sort((a: any, b: any) => b.version.localeCompare(a.version))[0];
+    if (!ready) return false;
+    try { await CapacitorUpdater.cancelDelay(); } catch { /* none set */ }
+    await CapacitorUpdater.set({ id: ready.id }); // reloads into the new version
+    return true;
+  } catch (err) {
+    console.warn('[live-update] could not switch to the downloaded version', err);
+    return false;
   }
 }
 
@@ -75,6 +96,9 @@ export async function initLiveUpdates(): Promise<void> {
     const regs = await navigator.serviceWorker?.getRegistrations?.();
     regs?.forEach(r => r.unregister());
   } catch { /* none */ }
+
+  const { CapacitorUpdater } = await import('@capgo/capacitor-updater');
+  if (await applyDownloadedOnLaunch(CapacitorUpdater)) return;
 
   checkLiveUpdate();
   const { App } = await import('@capacitor/app');

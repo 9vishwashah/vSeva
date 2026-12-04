@@ -46,3 +46,18 @@ The fonts (Schibsted Grotesk, Instrument Sans, JetBrains Mono) load from Google 
 The screenshots were taken from the vSeva Android app on an emulator, signed in to a real group. Before each capture, the names and phone numbers on screen were replaced inside the app (members became "Sevak A", "Sevak B"…; the Captain became "Captain Name"; numbers became "98XXX XXXXX"; emails became "yourgroup@email.com"), and profile photos and the ID-card QR were blurred. No data in the app was changed, and no entry was submitted.
 
 To retake a screen, sign in on the emulator, capture it, then resize it to 760 px wide as JPEG (quality 86) into `assets/screens/` with the same file name.
+
+## Shraman Seva Group (SSG) guides
+
+`SSG Captain Guide (Hinglish).pdf` (23 pages) and `SSG Sevak Guide (Hinglish).pdf` (cover + 8 pages) come from
+`python ssg_guides.py`. That script also writes the HTML sources `ssg-captain-guide-hinglish.html` and
+`ssg-sevak-guide-hinglish.html`. It reuses the CSS of `captain-guide-hinglish.html`, recoloured to SSG saffron and maroon,
+and uses the SSG logo (`assets/ssg-logo-full.png`, `assets/ssg-emblem.png`). There is no vSeva or VJAS branding, and the
+script stops if either name appears in the output.
+
+- The Captain guide has step-by-step pages for Manage Routes (2 pages), Add Sevaks (2 pages) and New Entry (one page per step).
+- Installation is from the website `ssg.vjas.in` (Install App, or Safari → Add to Home Screen), because the SSG app is not on
+  Google Play. The QR code is `assets/qr-ssg-site.svg`.
+- The screens in `assets/screens-ssg/` are the real SSG build (`VITE_BRAND=ssg`) rendered with sample data, not a real
+  group. They are 760 px JPEGs taken from 402 × 874 @2x captures.
+- The PDFs are not published to the SSG website yet.

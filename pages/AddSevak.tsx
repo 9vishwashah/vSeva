@@ -306,12 +306,21 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
     return timeB - timeA;
   });
 
-  const filteredSevaks = sortedSevaks.filter(sevak =>
-    sevak.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    sevak.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (sevak.alias || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-    sevak.mobile.includes(searchQuery)
-  );
+  // Search by name, username, mobile or alias. Spaces and punctuation are ignored, so "vp47", "VP 47" and
+  // "vp-47" all find the alias "VP 47"; a Sevak whose alias is exactly what was typed is listed first
+  // (so "vp 4" shows VP 4 above VP 40-49).
+  const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const q = searchQuery.trim().toLowerCase();
+  const qs = squash(q);
+  const words = q.split(/\s+/).map(squash).filter(Boolean);
+  const filteredSevaks = !q ? sortedSevaks : sortedSevaks
+    .filter(sevak =>
+      sevak.full_name.toLowerCase().includes(q) ||
+      // "tejash shah" finds "Tejash Satishkumar Shah": every word somewhere in the name
+      (words.length > 1 && words.every(w => squash(sevak.full_name).includes(w))) ||
+      (qs !== '' && (squash(sevak.full_name).includes(qs) || squash(sevak.username).includes(qs) || squash(sevak.alias || '').includes(qs))) ||
+      (/^[\d\s+-]+$/.test(q) && sevak.mobile.includes(q.replace(/\D/g, ''))))
+    .sort((a, b) => Number(squash(b.alias || '') === qs) - Number(squash(a.alias || '') === qs));
 
   // Sr. No. follows the order Sevaks were added (#1 = the first one ever added) and stays with the card,
   // whatever order the cards are shown in.
@@ -495,7 +504,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
         <div className="relative w-full sm:flex-1">
           <input
             type="text"
-            placeholder="Search sevaks..."
+            placeholder="Search name, alias or mobile..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full h-11 pl-10 pr-4 bg-white ring-1 ring-inset ring-line rounded-full focus:ring-2 focus:ring-brand outline-none text-sm"
