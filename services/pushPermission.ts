@@ -1,4 +1,4 @@
-import { PUSH_ENABLED } from './oneSignalService';
+import { PUSH_ENABLED, getNativeOneSignal } from './oneSignalService';
 
 // Is this device getting push notifications, and turning them on. Used by the start-up guide's notifications card
 // (components/OnboardingWalkthrough.tsx). Android asks through the app's own permission plugin
@@ -31,7 +31,8 @@ export async function readPushState(): Promise<PushState> {
   if (!PUSH_ENABLED) return 'unsupported';
   if (isNative()) {
     try {
-      const { default: OneSignal } = await import('@onesignal/capacitor-plugin');
+      const OneSignal = await getNativeOneSignal();
+                if (!OneSignal) throw new Error('Push notifications are not available on this device');
       if (await OneSignal.Notifications.hasPermission()) {
         const optedIn = await OneSignal.User.pushSubscription.getOptedInAsync().catch(() => true);
         return optedIn ? 'on' : 'off';
@@ -54,7 +55,8 @@ export async function turnOnPush(username?: string): Promise<PushState> {
   if (!PUSH_ENABLED) return 'unsupported';
   if (isNative()) {
     try {
-      const { default: OneSignal } = await import('@onesignal/capacitor-plugin');
+      const OneSignal = await getNativeOneSignal();
+                if (!OneSignal) throw new Error('Push notifications are not available on this device');
       const { NotificationPermission } = await import('./notificationPermission');
       const { granted } = await NotificationPermission.request();
       if (!granted) {

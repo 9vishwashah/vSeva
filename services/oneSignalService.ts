@@ -1,6 +1,9 @@
 import { PUSH_RECEIVED_EVENT } from './notificationsStore';
 // Track initialization state
 let initPromise: Promise<void> | null = null;
+// Android: true only once the native SDK has really started. Calling the native plugin before that (or in a build
+// with no OneSignal app id, where it never starts) can throw inside the SDK's Java code and close the app.
+let nativeReady = false;
 
 const isNativePlatform = (): boolean => {
   const capacitor = (globalThis as any).Capacitor;
@@ -50,6 +53,15 @@ const ensureServiceWorker = async () => {
   }
 };
 
+/** The native OneSignal plugin, only after it has started; null when push is off or it failed to start. */
+export const getNativeOneSignal = async () => {
+  if (!isNativePlatform() || !PUSH_ENABLED) return null;
+  await initOneSignal();
+  if (!nativeReady) return null;
+  const { default: OneSignal } = await import('@onesignal/capacitor-plugin');
+  return OneSignal;
+};
+
 export const initOneSignal = async () => {
   if (initPromise) return initPromise;
 
@@ -72,6 +84,7 @@ export const initOneSignal = async () => {
         }
         const { default: OneSignal } = await import('@onesignal/capacitor-plugin');
         await OneSignal.initialize(appId);
+        nativeReady = true;
         // A push arriving while the app is open: refresh the bell now instead of at its next 3-minute check.
         // Listening only; how the notification is shown is unchanged.
         try { OneSignal.Notifications.addEventListener('foregroundWillDisplay', () => window.dispatchEvent(new Event(PUSH_RECEIVED_EVENT))); } catch { /* optional */ }

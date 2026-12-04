@@ -150,7 +150,6 @@ const App: React.FC = () => {
     if (page !== 'sos-detail') {
       setSosId(null);
     }
-    if (page !== currentPage) pageHistoryRef.current.push(currentPage);
     touchDataSync(); // a cheap "did anything change?" check, so the page opens on current data
     setCurrentPage(page);
   };
@@ -168,68 +167,81 @@ const App: React.FC = () => {
     else stopDataSync();
   }, [user?.id, user?.organization_id]);
 
-  const pageHistoryRef = useRef<string[]>([]);
+  // Back button: from any page, one Back goes to the home page; Back on the home page closes the app (Android)
+  // or leaves the site (web). There is deliberately no page-by-page history: replaying every visited page made
+  // Back loop through the same pages over and over, even past the home page.
+  const homePageRef = useRef('dashboard');
+  useEffect(() => { homePageRef.current = user?.role === UserRole.SEVAK ? 'analytics' : 'dashboard'; }, [user?.role]);
   const currentPageRef = useRef(currentPage);
   useEffect(() => { currentPageRef.current = currentPage; }, [currentPage]);
-  const channelOrgIdRef = useRef(channelOrgId);
-  useEffect(() => { channelOrgIdRef.current = channelOrgId; }, [channelOrgId]);
 
+  const goHomeFromBack = () => {
+    setEditingEntry(null);
+    setConvertingVihar(null);
+    setChannelOrgId(null);
+    setSosId(null);
+    setCurrentPage(homePageRef.current);
+  };
+  const closeOpenModal = () => {
+    // every pop-up shares Modal, which renders .app-modal-backdrop while open and closes on Escape
+    if (!document.querySelector('.app-modal-backdrop')) return false;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    return true;
+  };
+
+  // Android hardware / gesture Back
   useEffect(() => {
-    const capacitor = (globalThis as any).Capacitor;
-    if (!capacitor || typeof capacitor.isNativePlatform !== 'function' || !capacitor.isNativePlatform()) return;
-
+    if (!isNativeApp) return;
     let listenerHandle: { remove: () => void } | undefined;
     let cancelled = false;
-
     import('@capacitor/app').then(({ App: CapacitorApp }) => {
       if (cancelled) return;
       CapacitorApp.addListener('backButton', () => {
-        // 1. /directory/* has its own working pushState/popstate router
-        // (DirectoryRouter.tsx) that already responds to real browser back
-        // navigation. Registering this listener replaces Capacitor's default
-        // WebView back behavior app-wide, so delegate explicitly here rather
-        // than let the currentPage stack below (which knows nothing about
-        // that router) intercept it.
-        if (window.location.pathname.startsWith('/directory')) {
-          window.history.back();
-          return;
-        }
-        // 2. An open Modal (every pop-up in the app shares this component and
-        // only renders .app-modal-backdrop while open) already closes on
-        // Escape — reuse that instead of duplicating each page's close logic.
-        if (document.querySelector('.app-modal-backdrop')) {
-          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-          return;
-        }
-        // 3. Inside Channel, viewing one organization: step back to the
-        // Channel list first, same as any other drill-down page would.
-        if (currentPageRef.current === 'channel' && channelOrgIdRef.current) {
-          setChannelOrgId(null);
-          return;
-        }
-        // 4. Step back to the previous in-app page, if any.
-        const previous = pageHistoryRef.current.pop();
-        if (previous) {
-          if (previous !== 'new-entry') { setEditingEntry(null); setConvertingVihar(null); }
-          setCurrentPage(previous);
-          return;
-        }
-        // 5. Standalone pages opened by a full page load (Find Derasar, Privacy, Delete account, ID card...)
-        // have no in-app page stack; step back in the WebView's history instead of closing the app.
-        if (window.location.pathname !== '/' && window.history.length > 1) {
-          window.history.back();
-          return;
-        }
-        // 6. Nothing left to go back to — let the app exit, same as pressing
-        // Back on any Android app's home/root screen.
+        // /directory/* has its own pushState router (DirectoryRouter.tsx)
+        if (window.location.pathname.startsWith('/directory')) { window.history.back(); return; }
+        // an open pop-up closes first
+        if (closeOpenModal()) return;
+        // any other page: straight to home
+        if (currentPageRef.current !== homePageRef.current && userRef.current) { goHomeFromBack(); return; }
+        // standalone pages opened by a full page load (Find Derasar, Privacy, ...) step back to where they came from
+        if (window.location.pathname !== '/' && window.history.length > 1) { window.history.back(); return; }
         CapacitorApp.exitApp();
       }).then(handle => { listenerHandle = handle; });
     });
+    return () => { cancelled = true; listenerHandle?.remove(); };
+  }, []);
 
-    return () => {
-      cancelled = true;
-      listenerHandle?.remove();
+  // Web / installed web app: the browser's Back. Away from home the app keeps exactly one extra history entry, so
+  // Back lands on home; on home there is none, so the next Back leaves the site.
+  const backGuardRef = useRef(false);
+  useEffect(() => {
+    if (isNativeApp || !user || window.location.pathname.startsWith('/directory')) return;
+    const atHome = currentPage === homePageRef.current;
+    if (!atHome && !backGuardRef.current) {
+      window.history.pushState({ vsevaBack: true }, '');
+      backGuardRef.current = true;
+    } else if (atHome && backGuardRef.current && window.history.state?.vsevaBack) {
+      // came home from the menu: drop the extra entry so one Back leaves the site
+      backGuardRef.current = false;
+      window.history.back();
+    }
+  }, [currentPage, user]);
+  useEffect(() => {
+    if (isNativeApp) return;
+    const onPop = () => {
+      if (window.location.pathname.startsWith('/directory')) return;
+      if (!backGuardRef.current) return; // our own clean-up step, or leaving the site
+      backGuardRef.current = false;
+      if (closeOpenModal()) {
+        // Back closed a pop-up: stay on this page and keep the step that leads home
+        window.history.pushState({ vsevaBack: true }, '');
+        backGuardRef.current = true;
+        return;
+      }
+      goHomeFromBack();
     };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
   }, []);
 
   // Tapping a native push notification should land on the relevant page

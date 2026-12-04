@@ -18,7 +18,7 @@ import ChangePasswordCard from './ChangePasswordCard';
 import SankalpSettingsCard from './SankalpSettingsCard';
 import ReminderSettingsCard from './ReminderSettingsCard';
 import WhatsAppOptInCard from './WhatsAppOptInCard';
-import { PUSH_ENABLED } from '../services/oneSignalService';
+import { PUSH_ENABLED, getNativeOneSignal } from '../services/oneSignalService';
 import { OCCUPATIONS } from '../services/occupations';
 import { getAccountBadge } from '../services/specialAccounts';
 
@@ -272,7 +272,8 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
         if (!PUSH_ENABLED) return;
         try {
             if (isNativePlatform()) {
-                const { default: OneSignal } = await import('@onesignal/capacitor-plugin');
+                const OneSignal = await getNativeOneSignal();
+                if (!OneSignal) throw new Error('Push notifications are not available on this device');
                 setPushOptedIn(await OneSignal.User.pushSubscription.getOptedInAsync());
             } else {
                 setPushOptedIn(await withWebOneSignal(OS => !!OS.User?.PushSubscription?.optedIn, null as boolean | null));
@@ -286,7 +287,8 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
         void readPushOptedIn();
         if (isNativePlatform()) {
             try {
-                const { default: OneSignal } = await import('@onesignal/capacitor-plugin');
+                const OneSignal = await getNativeOneSignal();
+                if (!OneSignal) throw new Error('Push notifications are not available on this device');
                 const hasPermission = await OneSignal.Notifications.hasPermission();
                 if (hasPermission) {
                     setPushPermission('granted');
@@ -335,7 +337,8 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
         setPushBusy(true);
         try {
             if (isNativePlatform()) {
-                const { default: OneSignal } = await import('@onesignal/capacitor-plugin');
+                const OneSignal = await getNativeOneSignal();
+                if (!OneSignal) throw new Error('Push notifications are not available on this device');
                 await OneSignal.User.pushSubscription.optOut();
             } else {
                 await withWebOneSignal(OS => OS.User?.PushSubscription?.optOut?.(), undefined);
@@ -355,7 +358,8 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
         setPushBusy(true);
         try {
             if (isNativePlatform()) {
-                const { default: OneSignal } = await import('@onesignal/capacitor-plugin');
+                const OneSignal = await getNativeOneSignal();
+                if (!OneSignal) throw new Error('Push notifications are not available on this device');
                 const { NotificationPermission } = await import('../services/notificationPermission');
                 // asked by the app itself (not OneSignal's permission screen, see notificationPermission.ts); if
                 // Android won't ask again (declined before), open the app's notification settings instead
