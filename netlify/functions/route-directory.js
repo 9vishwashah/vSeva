@@ -52,8 +52,33 @@ async function readAll(build) {
   }
 }
 
-async function buildDirectory(sb, { placesByOrg = null } = {}) {
+// The groups the website shows: every vSeva organisation (not SSG) that has at least one account. An organisation with
+// no account at all is a leftover, not a group (e.g. a registration approved twice leaves an empty twin seconds after
+// the real one); it has no Captain, Sevaks, Vihars or routes. Both files list the groups in this same order (id).
+async function listOrgs(sb) {
   const orgs = await readAll(() => sb.from('organizations').select('id, name, city, town').is('brand', null).order('id'));
+  if (!orgs.length) return orgs;
+  const members = await readAll(() => sb.from('profiles').select('id, organization_id').in('organization_id', orgs.map((o) => o.id)).order('id'));
+  const used = new Set(members.map((m) => m.organization_id));
+  return orgs.filter((o) => used.has(o.id));
+}
+
+// Map pins already saved for groups (geo_places, kind 'group'): a pin a Super Admin placed by hand wins over the
+// looked-up place; any other saved pin is the fallback when the lookup finds nothing, so every group that has ever
+// been placed keeps its dot, routes or not.
+async function savedGroupPins(sb, orgIds) {
+  if (!orgIds.length) return new Map();
+  const rows = await readAll(() => sb.from('geo_places').select('id, organization_id, lat, lng, manual, source').eq('kind', 'group').in('organization_id', orgIds).order('id'));
+  const pins = new Map();
+  for (const r of rows) {
+    if (typeof r.lat !== 'number' || typeof r.lng !== 'number') continue;
+    pins.set(r.organization_id, { at: [Math.round(r.lat * 1000) / 1000, Math.round(r.lng * 1000) / 1000], manual: !!r.manual || r.source === 'manual' });
+  }
+  return pins;
+}
+
+async function buildDirectory(sb, { placesByOrg = null } = {}) {
+  const orgs = await listOrgs(sb);
   const orgIds = orgs.map((o) => o.id);
   if (orgIds.length === 0) return { routes: [], groups: [] };
 
@@ -203,12 +228,21 @@ function ageYears(dob) {
 }
 
 async function buildLeaderboard(sb, { placeCache = {}, lookups = 4 } = {}) {
-  const orgs = await readAll(() => sb.from('organizations').select('id, name, city, town').is('brand', null).order('id'));
+  const orgs = await listOrgs(sb);
   const orgIds = orgs.map((o) => o.id);
   if (!orgIds.length) return { vy: null, sevaks: [], groups: [] };
   // each group's [lat, lng] for the map (looked up once, then remembered; see _shared/groupPlaces.js)
   const placeInfo = await groupPlaces(sb, orgs, readAll);
   const located = { ...(await locate(placeInfo, placeCache, lookups)), places: placeInfo };
+  try {
+    const pins = await savedGroupPins(sb, orgIds);
+    located.coords = orgs.map((o, i) => {
+      const pin = pins.get(o.id);
+      return pin?.manual ? pin.at : located.coords[i] || pin?.at || null;
+    });
+  } catch (err) {
+    console.warn('[route-directory] saved group pins skipped:', err?.message || err); // looked-up places still publish
+  }
   const currentVY = vyStartYear(todayIST());
 
   const entries = await readAll(() =>
