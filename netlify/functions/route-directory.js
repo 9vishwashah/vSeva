@@ -192,15 +192,14 @@ const avatarPath = (url) => {
   return m ? m[1] : '';
 };
 
-// Age band for the leaderboard's "Age" ranking, from the date of birth (only the band is published, never the date):
-// 0 under 40 or not given, 1 = 40s, 2 = 50s, 3 = 60s, 4 = 70+. The page weighs each Vihar by the band.
-function ageBand(dob) {
+// Age in whole years for the leaderboard's "Age" ranking (oldest first), from the date of birth; 0 when not given.
+// Only the age is published, never the date of birth.
+function ageYears(dob) {
   if (!dob || !/^\d{4}-\d{2}-\d{2}/.test(String(dob))) return 0;
   const [ty, tm, td] = todayIST().split('-').map(Number);
   const [y, m, d] = String(dob).slice(0, 10).split('-').map(Number);
   const age = ty - y - (tm < m || (tm === m && td < d) ? 1 : 0);
-  if (!(age > 0 && age < 120)) return 0;
-  return age >= 70 ? 4 : age >= 60 ? 3 : age >= 50 ? 2 : age >= 40 ? 1 : 0;
+  return age > 0 && age < 120 ? age : 0;
 }
 
 async function buildLeaderboard(sb, { placeCache = {}, lookups = 4 } = {}) {
@@ -237,7 +236,7 @@ async function buildLeaderboard(sb, { placeCache = {}, lookups = 4 } = {}) {
   const groups = orgs.map((o) => ({ n: clean(o.name) || 'Vihar Seva Group', c: placeOf(o), vyV: 0, vyK: 0, allV: 0, allK: 0, vyS: new Set() }));
   const person = new Map(people.filter((p) => p.username).map((p) => [p.username, p]));
   const sevaks = new Map(); // username -> totals
-  const newSevak = (u, p, gi) => ({ n: titleCase(p.full_name || ''), g: genderOf(p.gender), o: orgIndex.get(p.organization_id) ?? gi, a: avatarPath(p.avatar_url), b: accountBadges[String(u).trim().toLowerCase()] || '', y: ageBand(p.date_of_birth), vyV: 0, vyK: 0, allV: 0, allK: 0 });
+  const newSevak = (u, p, gi) => ({ n: titleCase(p.full_name || ''), g: genderOf(p.gender), o: orgIndex.get(p.organization_id) ?? gi, a: avatarPath(p.avatar_url), b: accountBadges[String(u).trim().toLowerCase()] || '', y: ageYears(p.date_of_birth), vyV: 0, vyK: 0, allV: 0, allK: 0 });
 
   for (const e of entries) {
     const gi = orgIndex.get(e.organization_id);
@@ -264,10 +263,10 @@ async function buildLeaderboard(sb, { placeCache = {}, lookups = 4 } = {}) {
 
   return {
     vy: { startYear: currentVY, label: `VY ${currentVY}-${String(currentVY + 1).slice(-2)}` },
-    // [name, gender M|F|'', groupIndex, vyVihars, vyKm, allVihars, allKm, photo?, badge?, ageBand?]. photo is the profile
+    // [name, gender M|F|'', groupIndex, vyVihars, vyKm, allVihars, allKm, photo?, badge?, age?]. photo is the profile
     // photo's path in the public "avatars" bucket (the page adds the bucket's address), '' when there is none; badge is
-    // the verified-tick title (e.g. Team vSeva); ageBand (1-4, see ageBand()) gives elder Sevaks more weight in the
-    // page's "Age" ranking. Trailing empty fields are left off. The date of birth itself is never published.
+    // the verified-tick title (e.g. Team vSeva); age (years, see ageYears()) orders the page's "Age" ranking, oldest
+    // first. Trailing empty fields are left off. The date of birth itself is never published.
     // Everyone in a vSeva group is listed (0-Vihar Sevaks last), so the page can find any name.
     sevaks: [...sevaks.values()]
       .filter((s) => s.n)

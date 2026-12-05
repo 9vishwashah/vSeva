@@ -8,7 +8,7 @@ import { getSiteData } from './siteData';
 // Super Admin "Refresh website data" button publishes (netlify/functions/route-directory.js, buildLeaderboard), so it
 // only changes then. Approved Vihars only. One small JSON file, fetched once and shared by the section and the popup.
 
-type SevakRow = [string, 'M' | 'F' | '', number, number, number, number, number, string?, string?, number?]; // name, gender, group, vyV, vyK, allV, allK, photo path, badge, age band
+type SevakRow = [string, 'M' | 'F' | '', number, number, number, number, number, string?, string?, number?]; // name, gender, group, vyV, vyK, allV, allK, photo path, badge, age (years)
 // name, city, vyV, vyK, allV, allK, activeSevaksVY, lat, lng, mapCity (the map position and the standard city from map
 // data; null until known, absent in older files)
 export type GroupRow = [string, string, number, number, number, number, number, (number | null)?, (number | null)?, (string | null)?];
@@ -46,11 +46,8 @@ export const useBoard = () => {
 type Who = 'all' | 'M' | 'F';
 type Metric = 'vihars' | 'km' | 'age';
 
-// "Age" ranking: each Vihar counts for more the older the Sevak, so elders rank higher. The band (0-4) comes from the
-// date of birth on the server (netlify/functions/route-directory.js ageBand); no date of birth: counted as band 0.
-const AGE_WEIGHT = [1, 1.1, 1.25, 1.5, 1.75]; // under 40, 40s, 50s, 60s, 70+
-const ageScore = (s: SevakRow, period: Period) =>
-  Math.round(((period === 'vy' ? s[3] : s[5]) as number) * (AGE_WEIGHT[s[9] || 0] || 1) * 100) / 100;
+// "Age" ranking: everyone with Vihars in the period, oldest first (age from the date of birth, worked out on the server
+// in netlify/functions/route-directory.js ageYears). No date of birth = age 0, so they come after, by Vihars.
 type Period = 'all' | 'vy';
 
 const fmtKm = (k: number) => (k % 1 ? k.toFixed(1) : String(k));
@@ -74,8 +71,9 @@ const personOf = (b: Board, s: SevakRow, idx: number): RankedSevak => {
 const rankSevaks = (b: Board, who: Who, metric: Metric, period: Period): RankedSevak[] => {
   const col = sevakCol(period, metric);
   const other = sevakCol(period, metric === 'km' ? 'vihars' : 'km');
-  // the value ranked: Vihars or km, or for "Age" the age-weighted Vihars (ties then go by Vihars, then km)
-  const val = (s: SevakRow) => (metric === 'age' ? ageScore(s, period) : (s[col] as number));
+  // ranked by: Vihars or km (then the other); for "Age", age descending, then Vihars, then km. The value shown is
+  // always Vihars or km.
+  const val = (s: SevakRow) => (metric === 'age' ? s[9] || 0 : (s[col] as number));
   const tie1 = (s: SevakRow) => (metric === 'age' ? (s[col] as number) : (s[other] as number));
   const tie2 = (s: SevakRow) => (metric === 'age' ? (s[other] as number) : 0);
   return b.sevaks
@@ -89,7 +87,7 @@ const rankSevaks = (b: Board, who: Who, metric: Metric, period: Period): RankedS
       return { s, idx, i, tied };
     })
     .reduce<RankedSevak[]>((out, { s, idx, i, tied }) => {
-      out.push({ ...personOf(b, s, idx), rank: tied ? out[i - 1].rank : i + 1, value: val(s) });
+      out.push({ ...personOf(b, s, idx), rank: tied ? out[i - 1].rank : i + 1, value: s[col] as number });
       return out;
     }, []);
 };
@@ -145,8 +143,8 @@ const Pick = <T extends string>({ value, onChange, options, label }: { value: T;
 
 const Value: React.FC<{ v: number; metric: Metric; className?: string; unitClass?: string }> = ({ v, metric, className = '', unitClass = '' }) => (
   <span className="whitespace-nowrap">
-    <span className={`vs-num ${className}`}>{metric === 'vihars' ? v : fmtKm(Math.round(v * 10) / 10)}</span>
-    <span className={`ml-1 text-[0.78rem] font-semibold ${unitClass}`}>{metric === 'km' ? 'km' : metric === 'age' ? 'pts' : v === 1 ? 'Vihar' : 'Vihars'}</span>
+    <span className={`vs-num ${className}`}>{metric === 'km' ? fmtKm(v) : v}</span>
+    <span className={`ml-1 text-[0.78rem] font-semibold ${unitClass}`}>{metric === 'km' ? 'km' : v === 1 ? 'Vihar' : 'Vihars'}</span>
   </span>
 );
 
@@ -214,7 +212,7 @@ export const Leaderboard: React.FC = () => {
   const sevaks = useMemo(() => (board ? rankSevaks(board, who, metric, period) : []), [board, who, metric, period]);
   const groups = useMemo(() => (board ? rankGroups(board, metric, period) : []), [board, metric, period]);
   const top = sevaks.slice(0, 30); // podium + ranks 4 to 30 in a scrolling list
-  const leader = top[0]?.value || 1;
+  const leader = Math.max(1, ...top.map(s => s.value)); // longest bar (in Age view the top isn't the most Vihars)
   const vyLabel = board?.vy?.label || 'This Vihar Year';
 
   // "Find yourself": search every ranked Sevak and group in the current view
@@ -254,9 +252,8 @@ export const Leaderboard: React.FC = () => {
       </div>
       {metric === 'age' && (
         <p className="mt-3 max-w-[70ch] text-[0.85rem] text-[color:var(--ink-2)]">
-          <b className="font-semibold text-[color:var(--ink)]">Age ranking:</b> each Vihar counts for more as a Sevak gets older, so elders rank higher.
-          Points = Vihars × 1 under 40, × 1.1 in the 40s, × 1.25 in the 50s, × 1.5 in the 60s, × 1.75 at 70+ (from the date of birth in the Sevak’s profile).
-          Groups are ranked by Vihars.
+          <b className="font-semibold text-[color:var(--ink)]">Age ranking:</b> eldest Sevaks first, among everyone with a Vihar in this period
+          (age from the date of birth in the Sevak’s profile; without one, they follow by Vihars). Groups are ranked by Vihars.
         </p>
       )}
 
