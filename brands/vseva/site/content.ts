@@ -3,12 +3,13 @@
 
 export const SITE_URL = 'https://vseva.vjas.in';
 
-// The downloadable guides. These addresses never change: docs/platform-guide/build_guides.py overwrites the files
-// in public/vseva-site/ each time the guides are rebuilt, so shared links always get the latest version.
+// The downloadable guides: the latest (Hinglish, current app screens). These addresses never change:
+// docs/platform-guide/hinglish_captain.py and hinglish_sevak_screens.py overwrite the files in public/vseva-site/
+// each time the guides are rebuilt, so shared links always get the latest version. The older English PDFs
+// (vSeva-Captain-Guide.pdf, vSeva-Sevak-Guide.pdf) stay in public/ only so links already shared still open.
 export const GUIDES = [
-  { href: '/vseva-site/vSeva-Captain-Guide.pdf', title: 'Captain Guide', body: 'Set up your group, add Sevaks and routes, approve Vihars and run reports.' },
-  { href: '/vseva-site/vSeva-Sevak-Guide.pdf', title: 'Sevak Quick Guide', body: 'Install, profile, Sankalp, submit a Vihar, notifications, contacts and your Seva card.' },
-  { href: '/vseva-site/vSeva-Sevak-Guide-Hinglish.pdf', title: 'Sevak Quick Guide (Hinglish)', body: 'Hinglish mein: install, profile, Sankalp, Vihar submit, notifications, contacts aur Seva card.' },
+  { href: '/vseva-site/vSeva-Captain-Guide-Hinglish.pdf', title: 'Captain Guide', body: 'Step by step: set up your group, add Sevaks and routes, record and approve Vihars, run reports.' },
+  { href: '/vseva-site/vSeva-Sevak-Guide-Hinglish.pdf', title: 'Sevak Guide', body: 'Install, profile, Sankalp, submit a Vihar, notifications, contacts and your Seva card.' },
 ] as const;
 
 // The Android app on Google Play. iPhone users install the web app (Add to Home Screen).

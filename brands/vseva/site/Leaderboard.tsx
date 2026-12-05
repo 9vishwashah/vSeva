@@ -8,7 +8,7 @@ import { getSiteData } from './siteData';
 // Super Admin "Refresh website data" button publishes (netlify/functions/route-directory.js, buildLeaderboard), so it
 // only changes then. Approved Vihars only. One small JSON file, fetched once and shared by the section and the popup.
 
-type SevakRow = [string, 'M' | 'F' | '', number, number, number, number, number, string?, string?]; // name, gender, group, vyV, vyK, allV, allK, photo path, badge
+type SevakRow = [string, 'M' | 'F' | '', number, number, number, number, number, string?, string?, number?]; // name, gender, group, vyV, vyK, allV, allK, photo path, badge, age band
 // name, city, vyV, vyK, allV, allK, activeSevaksVY, lat, lng, mapCity (the map position and the standard city from map
 // data; null until known, absent in older files)
 export type GroupRow = [string, string, number, number, number, number, number, (number | null)?, (number | null)?, (string | null)?];
@@ -44,14 +44,20 @@ export const useBoard = () => {
 };
 
 type Who = 'all' | 'M' | 'F';
-type Metric = 'vihars' | 'km';
+type Metric = 'vihars' | 'km' | 'age';
+
+// "Age" ranking: each Vihar counts for more the older the Sevak, so elders rank higher. The band (0-4) comes from the
+// date of birth on the server (netlify/functions/route-directory.js ageBand); no date of birth: counted as band 0.
+const AGE_WEIGHT = [1, 1.1, 1.25, 1.5, 1.75]; // under 40, 40s, 50s, 60s, 70+
+const ageScore = (s: SevakRow, period: Period) =>
+  Math.round(((period === 'vy' ? s[3] : s[5]) as number) * (AGE_WEIGHT[s[9] || 0] || 1) * 100) / 100;
 type Period = 'all' | 'vy';
 
 const fmtKm = (k: number) => (k % 1 ? k.toFixed(1) : String(k));
 const fmtDate = (iso: string) => { try { return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; } };
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]).join('').toUpperCase();
-const sevakCol = (p: Period, m: Metric) => (p === 'vy' ? (m === 'vihars' ? 3 : 4) : (m === 'vihars' ? 5 : 6));
-const groupCol = (p: Period, m: Metric) => (p === 'vy' ? (m === 'vihars' ? 2 : 3) : (m === 'vihars' ? 4 : 5));
+const sevakCol = (p: Period, m: Metric) => (p === 'vy' ? (m === 'km' ? 4 : 3) : (m === 'km' ? 6 : 5));
+const groupCol = (p: Period, m: Metric) => (p === 'vy' ? (m === 'km' ? 3 : 2) : (m === 'km' ? 5 : 4));
 
 interface RankedSevak { rank: number; name: string; group: string; city: string; value: number; photo: string | null; badge: string; idx: number }
 interface RankedGroup { rank: number; name: string; city: string; value: number; active: number }
@@ -67,26 +73,30 @@ const personOf = (b: Board, s: SevakRow, idx: number): RankedSevak => {
 // by name, and every row gets its own position, so the list never reads "1, 1, 1".
 const rankSevaks = (b: Board, who: Who, metric: Metric, period: Period): RankedSevak[] => {
   const col = sevakCol(period, metric);
-  const other = sevakCol(period, metric === 'vihars' ? 'km' : 'vihars');
+  const other = sevakCol(period, metric === 'km' ? 'vihars' : 'km');
+  // the value ranked: Vihars or km, or for "Age" the age-weighted Vihars (ties then go by Vihars, then km)
+  const val = (s: SevakRow) => (metric === 'age' ? ageScore(s, period) : (s[col] as number));
+  const tie1 = (s: SevakRow) => (metric === 'age' ? (s[col] as number) : (s[other] as number));
+  const tie2 = (s: SevakRow) => (metric === 'age' ? (s[other] as number) : 0);
   return b.sevaks
     .map((s, idx) => ({ s, idx }))
     .filter(({ s }) => (who === 'all' || s[1] === who) && (s[col] as number) > 0)
-    .sort(({ s: x }, { s: y }) => (y[col] as number) - (x[col] as number) || (y[other] as number) - (x[other] as number) || x[0].localeCompare(y[0]))
+    .sort(({ s: x }, { s: y }) => val(y) - val(x) || tie1(y) - tie1(x) || tie2(y) - tie2(x) || x[0].localeCompare(y[0]))
     // Same rule as the app's "Rank in Org": Vihars, then km. Equal on both = the same rank (1, 1, 3), listed by name.
     .map(({ s, idx }, i, arr) => {
       const prev = arr[i - 1]?.s;
-      const tied = prev && prev[col] === s[col] && prev[other] === s[other];
+      const tied = !!prev && val(prev) === val(s) && tie1(prev) === tie1(s) && tie2(prev) === tie2(s);
       return { s, idx, i, tied };
     })
     .reduce<RankedSevak[]>((out, { s, idx, i, tied }) => {
-      out.push({ ...personOf(b, s, idx), rank: tied ? out[i - 1].rank : i + 1, value: s[col] as number });
+      out.push({ ...personOf(b, s, idx), rank: tied ? out[i - 1].rank : i + 1, value: val(s) });
       return out;
     }, []);
 };
 
 const rankGroups = (b: Board, metric: Metric, period: Period): RankedGroup[] => {
-  const col = groupCol(period, metric);
-  const other = groupCol(period, metric === 'vihars' ? 'km' : 'vihars');
+  const col = groupCol(period, metric); // groups have no age: "Age" ranks them by Vihars
+  const other = groupCol(period, metric === 'km' ? 'vihars' : 'km');
   return b.groups
     .map(g => ({ name: g[0], city: g[1], value: g[col] as number, tie: g[other] as number, all: g[4], active: g[6] }))
     .filter(g => g.value > 0)
@@ -135,8 +145,8 @@ const Pick = <T extends string>({ value, onChange, options, label }: { value: T;
 
 const Value: React.FC<{ v: number; metric: Metric; className?: string; unitClass?: string }> = ({ v, metric, className = '', unitClass = '' }) => (
   <span className="whitespace-nowrap">
-    <span className={`vs-num ${className}`}>{metric === 'km' ? fmtKm(v) : v}</span>
-    <span className={`ml-1 text-[0.78rem] font-semibold ${unitClass}`}>{metric === 'km' ? 'km' : v === 1 ? 'Vihar' : 'Vihars'}</span>
+    <span className={`vs-num ${className}`}>{metric === 'vihars' ? v : fmtKm(Math.round(v * 10) / 10)}</span>
+    <span className={`ml-1 text-[0.78rem] font-semibold ${unitClass}`}>{metric === 'km' ? 'km' : metric === 'age' ? 'pts' : v === 1 ? 'Vihar' : 'Vihars'}</span>
   </span>
 );
 
@@ -234,14 +244,21 @@ export const Leaderboard: React.FC = () => {
       {/* Phones: three dropdown pills in one row. Larger screens: the segmented toggles. */}
       <div className="grid grid-cols-3 gap-2 sm:hidden">
         <Pick label="Period" value={period} onChange={setPeriod} options={[{ v: 'vy', label: 'This year' }, { v: 'all', label: 'All time' }]} />
-        <Pick label="Rank by" value={metric} onChange={setMetric} options={[{ v: 'vihars', label: 'Vihars' }, { v: 'km', label: 'Km' }]} />
+        <Pick label="Rank by" value={metric} onChange={setMetric} options={[{ v: 'vihars', label: 'Vihars' }, { v: 'km', label: 'Km' }, { v: 'age', label: 'Age' }]} />
         <Pick label="Show" value={who} onChange={setWho} options={[{ v: 'all', label: 'All' }, { v: 'M', label: 'Sevaks' }, { v: 'F', label: 'Sevikas' }]} />
       </div>
       <div className="hidden flex-wrap items-center gap-2 sm:flex">
         <Seg label="Period" value={period} onChange={setPeriod} options={[{ v: 'vy', label: vyLabel }, { v: 'all', label: 'All time' }]} />
-        <Seg label="Rank by" value={metric} onChange={setMetric} options={[{ v: 'vihars', label: 'Vihars' }, { v: 'km', label: 'Kilometres' }]} />
+        <Seg label="Rank by" value={metric} onChange={setMetric} options={[{ v: 'vihars', label: 'Vihars' }, { v: 'km', label: 'Kilometres' }, { v: 'age', label: 'Age' }]} />
         <Seg label="Who" value={who} onChange={setWho} options={[{ v: 'all', label: 'Everyone' }, { v: 'M', label: 'Sevaks' }, { v: 'F', label: 'Sevikas' }]} />
       </div>
+      {metric === 'age' && (
+        <p className="mt-3 max-w-[70ch] text-[0.85rem] text-[color:var(--ink-2)]">
+          <b className="font-semibold text-[color:var(--ink)]">Age ranking:</b> each Vihar counts for more as a Sevak gets older, so elders rank higher.
+          Points = Vihars × 1 under 40, × 1.1 in the 40s, × 1.25 in the 50s, × 1.5 in the 60s, × 1.75 at 70+ (from the date of birth in the Sevak’s profile).
+          Groups are ranked by Vihars.
+        </p>
+      )}
 
       {state === 'loading' && (
         <div className="mt-6 grid gap-4 lg:grid-cols-12" aria-hidden>
@@ -372,7 +389,7 @@ export const Leaderboard: React.FC = () => {
                           <span className="block truncate text-[0.92rem] font-semibold">{g.name}</span>
                           <span className="block truncate text-[0.74rem] opacity-70">Group{g.city ? ` · ${g.city}` : ''}</span>
                         </span>
-                        <Value v={g.value} metric={metric} className="text-[1.05rem]" unitClass="opacity-70" />
+                        <Value v={g.value} metric={metric === 'age' ? 'vihars' : metric} className="text-[1.05rem]" unitClass="opacity-70" />
                       </li>
                     ))}
                   </ul>
@@ -395,7 +412,7 @@ export const Leaderboard: React.FC = () => {
                             <p className="truncate text-[0.98rem] font-semibold text-[color:var(--ink)]">{g.name}</p>
                             <p className="truncate text-[0.76rem] text-[color:var(--ink)]/65">{g.city}{g.active > 0 ? `${g.city ? ' · ' : ''}${g.active} active this year` : ''}</p>
                           </div>
-                          <Value v={g.value} metric={metric} className="text-[1.25rem] text-[color:var(--ink)]" unitClass="text-[color:var(--ink)]/65" />
+                          <Value v={g.value} metric={metric === 'age' ? 'vihars' : metric} className="text-[1.25rem] text-[color:var(--ink)]" unitClass="text-[color:var(--ink)]/65" />
                         </div>
                         <span className="mt-2 block h-1 overflow-hidden rounded-full bg-[color:var(--ink)]/10">
                           <span className="vs-bar block h-full rounded-full bg-[color:var(--ink)]" style={{ width: `${Math.max(6, (g.value / (groups[0]?.value || 1)) * 100)}%`, ['--d' as string]: i }} />

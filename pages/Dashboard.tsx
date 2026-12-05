@@ -283,8 +283,20 @@ const Dashboard: React.FC<DashboardProps> = ({ currentUser, navigateToProfile, n
     const vyLabels = new Set(filtered.map(e => getViharYearForDate(e.vihar_date).label));
     const reportVYLabel = vyLabels.size === 1 ? [...vyLabels][0] : vyLabels.size > 1 ? 'Multiple Vihar Years' : selectedVY.label;
 
+    // A Sevak who did Car Seva or Wheelchair Seva on a Vihar is tagged after their name, e.g.
+    // "Manish Gundecha [Car Seva]". Car / Wheelchair Sevaks are picked separately from the walking Sevaks, so
+    // anyone tagged who is not in the walking list is added after it (same gender filter as the report).
+    const genderOk = (u: string) =>
+      exportGender === 'all' || (sevakGenderMap[u] ?? sevakGenderMap[u.split('@')[0]]) === exportGender;
     const rows = filtered.map((entry, index) => {
-      const sevakNames = (entry.sevaks || []).map(u => getSevakName(u)).join(', ');
+      const car = new Set<string>(entry.car_seva ? entry.car_seva_sevaks || [] : []);
+      const chair = new Set<string>(entry.wheelchair ? entry.wheelchair_sevaks || [] : []);
+      const walkers = entry.sevaks || [];
+      const extra = [...new Set<string>([...car, ...chair])].filter(u => !walkers.includes(u) && genderOk(u));
+      const sevakNames = [...walkers, ...extra].map(u => {
+        const tags = [car.has(u) && 'Car Seva', chair.has(u) && 'Wheelchair'].filter(Boolean);
+        return tags.length ? `${getSevakName(u)} [${tags.join(', ')}]` : getSevakName(u);
+      }).join(', ');
 
       return {
         srNo: index + 1,

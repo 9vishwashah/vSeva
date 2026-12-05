@@ -158,7 +158,7 @@ const DocumentationPage: React.FC = () => {
                 Sangh names, and the address. Entering the PIN code fills in the town, city, district and state.
               </li>
               <li>
-                Submit. The request is verified by hand, usually within <strong>24 to 48 hours</strong>. Tap <UI>Approve via WhatsApp</UI>{' '}
+                Submit. The request is verified by hand, usually within <strong>24 to 48 hours</strong>. Tap <UI>Send request for approval</UI>{' '}
                 to send the details to the team and speed it up.
               </li>
               <li>Once approved, the Captain signs in with their <strong>email as username</strong> and <strong>mobile number as password</strong>.</li>
@@ -361,7 +361,7 @@ const DocumentationPage: React.FC = () => {
             </details>
             <details>
               <summary>How long does group approval take?</summary>
-              <p>Every group is verified by hand, usually within 24 to 48 hours. Tapping Approve via WhatsApp after you submit speeds it up.</p>
+              <p>Every group is verified by hand, usually within 24 to 48 hours. Tapping Send request for approval after you submit speeds it up.</p>
             </details>
             <details>
               <summary>Is there an iPhone app?</summary>

@@ -572,7 +572,7 @@ type Step = { screen: Screen; title: string; body: string; who: 'You' | 'vSeva t
 const GROUP_STEPS: Step[] = [
   { screen: SCREENS.login, who: 'You', title: 'Create Captain Account', body: 'On the vSeva sign-in screen, tap Create Captain Account.' },
   { screen: SCREENS.register, who: 'You', title: 'Enter your group’s details', body: 'Captain, optional Vice Captain, mobile, email, group, Sangh and address. The PIN code fills in the area.' },
-  { screen: SCREENS.requestSubmitted, who: 'vSeva team', title: 'Wait for approval', body: 'We verify every group by hand, usually in 24 to 48 hours. Approve via WhatsApp speeds it up.' },
+  { screen: SCREENS.requestSubmitted, who: 'vSeva team', title: 'Wait for approval', body: 'We verify every group by hand, usually in 24 to 48 hours. Send request for approval speeds it up.' },
   { screen: SCREENS.dashboard, who: 'You', title: 'Sign in as Captain', body: 'Your email is your username and your mobile number is your password. Check the group details in Profile.' },
   { screen: SCREENS.addSevaks, who: 'You', title: 'Add routes and Sevaks', body: 'Add routes in Manage Routes, then each Sevak in Add Sevaks, and share their login on WhatsApp.' },
   { screen: SCREENS.entryStep1, who: 'You', title: 'Record the first Vihar', body: 'Use New Entry. Vihars you record count straight away.' },
@@ -653,7 +653,7 @@ const GetStarted: React.FC = () => (
         <h3 className="vs-h2 mt-4 !text-[clamp(1.9rem,3.6vw,2.9rem)]">Download the step-by-step guides.</h3>
         <p className="mt-4 text-[color:var(--ink-2)]">Phone-sized PDFs with screenshots, easy to read and to forward on WhatsApp.</p>
       </div>
-      <ul className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <ul className="mt-8 grid gap-4 md:grid-cols-2">
         {GUIDES.map((g, i) => (
           <li key={g.href} data-reveal style={{ ['--d' as string]: i }}>
             <a href={g.href} download className="group flex h-full items-center gap-5 rounded-[22px] bg-[color:var(--card)] p-5 no-underline transition-colors hover:bg-white md:p-6">

@@ -265,8 +265,10 @@ export const dataService = {
   // --- Super Admin ---
 
   // Publishes the public Vihar route directory file (netlify/functions/route-directory.js). Super Admin only.
-  async refreshRouteDirectory(): Promise<{ generatedAt: string; stats: { routes: number; groups: number; cities: number } }> {
-    return callFn('route-directory', { body: { action: 'refresh' }, timeoutMs: 60000 });
+  // Public website data (netlify/functions/route-directory.js). part: 'leaderboard' | 'routes' | 'map' (look up new
+  // map places, then publish both files) | 'all'.
+  async refreshRouteDirectory(part: 'all' | 'leaderboard' | 'routes' | 'map' = 'all'): Promise<{ generatedAt: string; part?: string; stats: { routes: number; groups: number; cities: number; sevaks?: number; mapped?: number; routesPlaced?: number; placesLeft?: number } }> {
+    return callFn('route-directory', { body: { action: 'refresh', part }, timeoutMs: 60000 });
   },
 
   async getSuperAdminScope(): Promise<{ email: string; all: boolean; brands: string[]; owner?: boolean }> {
@@ -283,7 +285,7 @@ export const dataService = {
 
   // Everything the Super Admin dashboard shows, in ONE request: the caller's scope, pending Captain requests, and every
   // group's activity with its Captain (netlify/functions/super-admin.js 'dashboard'). Server-scoped to the caller's brand.
-  async getSuperAdminDashboard(): Promise<{ scope: { email: string; all: boolean; brands: string[]; owner?: boolean }; pending: any[]; stats: any[] }> {
+  async getSuperAdminDashboard(): Promise<{ scope: { email: string; all: boolean; brands: string[]; owner?: boolean }; pending: any[]; stats: any[]; totals?: Record<string, { groups: number; sevaks: number; vihars: number; pending: number }> | null }> {
     return superAdminCall('dashboard', {}, true);
   },
 

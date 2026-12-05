@@ -9,6 +9,8 @@ import {
 import { supabase } from '../services/supabase';
 import { clearAll as clearRequestCache } from '../services/requestCache';
 import ThemedSelect from '../components/ThemedSelect';
+import { getViharYearStartYear } from '../services/viharYear';
+import ViharYearSelector, { ALL_TIME } from '../components/ViharYearSelector';
 import { useToast } from '../context/ToastContext';
 import { BRAND } from '@brand';
 import StatusScreen from '../components/StatusScreen';
@@ -88,7 +90,7 @@ const ACTIVITY_OPTIONS: { value: string; label: string }[] = [
     { value: 'none', label: 'No activity yet' },
 ];
 const DAY_MS = 24 * 60 * 60 * 1000;
-const FILTER_FIELD = 'w-full py-2.5 px-3 rounded-xl bg-sunken/60 border border-line text-sm font-medium text-ink outline-none focus:ring-2 focus:ring-brand-100';
+const FILTER_FIELD = 'w-full h-11 px-4 rounded-full bg-white ring-1 ring-inset ring-line text-sm font-medium text-ink outline-none focus:ring-2 focus:ring-ink';
 
 // Platform a request / group belongs to, so the owner can tell SSG applicants from general vSeva ones.
 const PLATFORM_LABELS: Record<string, string> = { vseva: 'vSeva', ssg: 'SSG · Shraman Seva Group' };
@@ -103,6 +105,70 @@ const PlatformBadge: React.FC<{ brand?: string | null }> = ({ brand }) => {
     );
 };
 
+// Short platform names for the KPI split (the badge above uses the long form).
+const SPLIT_LABELS: Record<string, string> = { vseva: 'vSeva', ssg: 'SSG' };
+
+// KPI tile: a solid colour block (Design Core / Lekha wallet-card style). The big number is the total across
+// platforms; hover or keyboard focus reveals the split (vSeva | SSG).
+const KPI_TONES = {
+    lavender: { bg: 'bg-block-lavender', fg: 'text-ink', sub: 'text-ink/70' },
+    tea: { bg: 'bg-block-tea', fg: 'text-block-seashell', sub: 'text-block-seashell/75' },
+    sky: { bg: 'bg-block-sky', fg: 'text-ink', sub: 'text-ink/65' },
+    saffron: { bg: 'bg-brand', fg: 'text-ink', sub: 'text-ink/70' },
+} as const;
+
+const KpiTile: React.FC<{
+    icon: React.ReactNode;
+    tone: keyof typeof KPI_TONES;
+    label: string;
+    value: string | number;
+    split: { brand: string; value: number }[];
+    ready: boolean;
+    /** optional control under the number, e.g. the Total Vihars period filter */
+    control?: React.ReactNode;
+}> = ({ icon, tone, label, value, split, ready, control }) => {
+    const id = React.useId();
+    const t = KPI_TONES[tone];
+    const showSplit = ready && split.length > 1;
+    return (
+        <div
+            tabIndex={showSplit ? 0 : undefined}
+            aria-describedby={showSplit ? id : undefined}
+            className={`group relative flex min-w-0 flex-col rounded-tile px-4 py-4 sm:px-5 sm:py-5 ${t.bg} ${t.fg} outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-canvas`}
+        >
+            <div className="flex items-start justify-between gap-2">
+                <span className={`min-w-0 text-[13px] font-semibold leading-[18px] [overflow-wrap:anywhere] ${t.sub}`}>{label}</span>
+                <span className={`shrink-0 [&>svg]:h-[18px] [&>svg]:w-[18px] ${t.sub}`}>{icon}</span>
+            </div>
+            {/* The control (e.g. the Vihar Year picker) sits on the number's row, so this tile is no taller than the
+                others; on a narrow tile it wraps below. The split tooltip hides while the control is hovered or in use. */}
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <p className="display num text-[2.1rem] sm:text-[2.5rem] font-extrabold leading-none">{value}</p>
+                {control && <div data-kpi-ctl>{control}</div>}
+            </div>
+            {showSplit && (
+                <div
+                    id={id}
+                    role="tooltip"
+                    className="pointer-events-none absolute left-3 right-3 top-full z-20 mt-2 flex items-stretch overflow-hidden rounded-2xl bg-ink text-block-seashell shadow-nav opacity-0 translate-y-1 transition duration-150 group-hover:opacity-100 group-hover:translate-y-0 group-focus:opacity-100 group-focus:translate-y-0 group-has-[[data-kpi-ctl]:hover]:!opacity-0 group-has-[[data-kpi-ctl]:focus-within]:!opacity-0"
+                >
+                    {split.map((s, i) => (
+                        <div key={s.brand} className={`flex-1 px-3 py-2.5 text-center ${i > 0 ? 'border-l border-white/15' : ''}`}>
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-block-seashell/65">{SPLIT_LABELS[s.brand] ?? s.brand.toUpperCase()}</p>
+                            <p className="display num text-xl font-extrabold leading-tight">{s.value.toLocaleString()}</p>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};
+
+// Server's per-platform headline counts for the KPI tiles: { vseva: {...}, ssg: {...} }
+type PlatformTotals = Record<string, { groups: number; sevaks: number; vihars: number; pending: number }>;
+// Server's approved-Vihar counts per platform by Vihar Year start year (vy)
+type ViharPeriods = Record<string, { vy: Record<string, number> }>;
+
 interface SuperAdminDashboardProps {
     currentUser?: { id: string; full_name: string } | null;
 }
@@ -110,6 +176,11 @@ interface SuperAdminDashboardProps {
 const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ currentUser }) => {
     const [requests, setRequests] = useState<RegistrationRequest[]>([]);
     const [orgStats, setOrgStats] = useState<OrgStat[]>([]);
+    // Per-platform headline counts from the server (platform owner only); null = use this page's own rows.
+    const [platformTotals, setPlatformTotals] = useState<PlatformTotals | null>(null);
+    // Total Vihars is shown per Vihar Year, picked like on the Captain / Sevak pages (current VY by default)
+    const [viharPeriods, setViharPeriods] = useState<ViharPeriods | null>(null);
+    const [selectedVY, setSelectedVY] = useState(() => getViharYearStartYear());
     const [loading, setLoading] = useState(false);
     const [statsLoading, setStatsLoading] = useState(false);
     const [requestsError, setRequestsError] = useState<'offline' | 'error' | null>(null);
@@ -145,7 +216,9 @@ const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ currentUser }
 
     // Everything on this page comes from ONE request (super-admin 'dashboard': scope, pending requests, groups with
     // their Captains), so every row shows complete at once instead of Captain details arriving later.
-    const applyDashboard = (d: { scope: any; pending: any[]; stats: OrgStat[] }) => {
+    const applyDashboard = (d: { scope: any; pending: any[]; stats: OrgStat[]; totals?: PlatformTotals | null; viharPeriods?: ViharPeriods | null }) => {
+        setPlatformTotals(d.totals || null);
+        setViharPeriods(d.viharPeriods || null);
         setScope(d.scope);
         setRequests(d.pending || []);
         setOrgStats(d.stats || []);
@@ -376,10 +449,40 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
     };
 
     // Calculate Global Totals
-    const totalOrgs = orgStats.length;
-    const totalSevaks = orgStats.reduce((acc, curr) => acc + curr.total_sevaks, 0);
-    const totalEntries = orgStats.reduce((acc, curr) => acc + curr.total_entries, 0);
     const pendingRequests = requests.length;
+
+    // KPI tiles: the combined total across platforms (vSeva + SSG), with each part shown on hover / focus.
+    // The platform owner gets every platform's counts from the server (this site's table still lists only its own
+    // groups); anyone else sees the totals of the groups on this page.
+    type Kpi = 'groups' | 'sevaks' | 'vihars' | 'pending';
+    const splitBrands = !scope || scope.all ? ['vseva', 'ssg'] : scope.brands.map(b => platformOf(b));
+    const localSplit = (kpi: Kpi) => splitBrands.map(b => {
+        const orgs = orgStats.filter(s => platformOf(s.brand) === b);
+        const value = kpi === 'groups' ? orgs.length
+            : kpi === 'sevaks' ? orgs.reduce((acc, s) => acc + s.total_sevaks, 0)
+            : kpi === 'vihars' ? orgs.reduce((acc, s) => acc + s.total_entries, 0)
+            : requests.filter(r => platformOf(r.brand) === b).length;
+        return { brand: b, value };
+    });
+    const kpiSplit = (kpi: Kpi) => platformTotals
+        ? ['vseva', 'ssg', ...Object.keys(platformTotals).filter(b => b !== 'vseva' && b !== 'ssg')]
+            .filter(b => platformTotals[b])
+            .map(b => ({ brand: b, value: platformTotals[b][kpi] }))
+        : localSplit(kpi);
+    const sumOf = (split: { value: number }[]) => split.reduce((acc, s) => acc + s.value, 0);
+    const orgsSplit = kpiSplit('groups');
+    const sevaksSplit = kpiSplit('sevaks');
+    // Total Vihars for the selected Vihar Year (from the server's per-VY counts), or all time.
+    const currentVY = getViharYearStartYear();
+    const allTimeVihars = kpiSplit('vihars');
+    const entriesSplit = viharPeriods && selectedVY !== ALL_TIME
+        ? allTimeVihars.map(({ brand }) => ({ brand, value: viharPeriods[brand]?.vy?.[selectedVY] || 0 }))
+        : allTimeVihars;
+    const pendingSplit = kpiSplit('pending');
+    const totalOrgs = sumOf(orgsSplit);
+    const totalSevaks = sumOf(sevaksSplit);
+    const totalEntries = sumOf(entriesSplit);
+    const totalPending = sumOf(pendingSplit);
 
     // Serial badges (VS1, VS2… / SSG1…) are numbered within each brand so adding a group
     // to one brand never renumbers another brand's groups.
@@ -452,7 +555,7 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
         const active = sortKey === k;
         return (
             <th className={`px-3 py-2.5 ${className}`} aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                <button type="button" onClick={() => sortBy(k)} className={`inline-flex items-center gap-1 uppercase font-bold tracking-wider hover:text-ink ${active ? 'text-brand-700' : ''}`} title={`Sort by ${label}`}>
+                <button type="button" onClick={() => sortBy(k)} className={`inline-flex items-center gap-1 uppercase font-semibold tracking-wider hover:text-ink ${active ? 'text-ink underline underline-offset-4 decoration-2' : ''}`} title={`Sort by ${label}`}>
                     {label}
                     {active ? (sortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />) : <ArrowUpDown size={11} className="opacity-40" />}
                 </button>
@@ -466,121 +569,86 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
 
     if (accessError) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-sunken/60 p-6">
-                <div className="max-w-md w-full bg-surface rounded-2xl border border-line shadow-sm p-8 text-center">
+            <div className="min-h-dvh flex items-center justify-center bg-canvas p-6">
+                <div className="max-w-md w-full bg-surface rounded-card ring-1 ring-inset ring-line p-8 text-center">
                     <div className="w-14 h-14 rounded-full bg-err-soft text-err flex items-center justify-center mx-auto mb-4"><Lock size={26} /></div>
-                    <h1 className="text-xl font-bold text-ink mb-2">Access not available</h1>
+                    <h1 className="display text-[1.75rem] font-extrabold text-ink mb-2">Access not available</h1>
                     <p className="text-sm text-ink-2 mb-6">{accessError}</p>
-                    <a href="/" className="inline-block px-5 py-2.5 rounded-xl bg-brand text-ink text-sm font-bold">Back to home</a>
+                    <a href="/" className="inline-flex h-11 items-center px-5 rounded-full bg-brand text-ink text-[15px] font-medium hover:bg-brand-600">Back to home</a>
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-sunken/60 p-4 md:p-8 lg:p-12">
-            <div className="max-w-7xl mx-auto space-y-10">
+        <div className="min-h-dvh bg-canvas px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+            <div className="max-w-7xl mx-auto space-y-10 animate-core-rise">
                 {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <div className="flex items-center gap-3 mb-1">
-                            <div className="p-2 bg-brand rounded-lg text-ink shadow-lg shadow-black/5">
-                                <ShieldCheck size={24} />
-                            </div>
-                            <h1 className="text-2xl md:text-3xl display font-bold text-ink">{BRAND.name} Central Control</h1>
+                <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                    <div className="min-w-0">
+                        <div className="mb-2 flex flex-wrap items-center gap-2 text-sm font-medium text-ink-2">
+                            <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-ink px-3 text-[13px] font-semibold text-block-seashell">
+                                <ShieldCheck size={14} aria-hidden /> Super Admin
+                            </span>
+                            {scope && <span className="inline-flex h-7 items-center rounded-full bg-sunken px-3 text-[13px] font-semibold text-ink-2">{scope.all ? 'All brands' : scope.brands.map(b => b.toUpperCase()).join(', ')}</span>}
                         </div>
-                        <p className="text-ink-2">
+                        <h1 className="display text-[2.1rem] sm:text-5xl font-extrabold text-ink">{BRAND.name} Central Control</h1>
+                        <p className="mt-2 text-[15px] text-ink-2">
                             {scope && !scope.all && !scope.owner ? 'Monitoring and onboarding for your groups' : 'Global monitoring and organization lifecycle management'}
-                            {scope && <span className="ml-2 inline-block px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 text-xs font-bold border border-brand-100 align-middle">{scope.all ? 'All brands' : scope.brands.map(b => b.toUpperCase()).join(', ')}</span>}
                         </p>
                     </div>
-                    <div className="flex items-center gap-3 w-full md:w-auto">
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
                         <button
+                            type="button"
                             onClick={handleRefresh}
-                            className="flex-1 md:flex-initial flex items-center justify-center gap-2 px-4 py-2 bg-surface border border-line rounded-xl hover:bg-sunken/60 text-ink-2 font-medium transition-colors shadow-sm"
+                            className="flex-1 sm:flex-initial inline-flex h-11 items-center justify-center gap-2 rounded-full bg-surface px-5 text-[15px] font-medium text-ink ring-1 ring-inset ring-line hover:bg-white transition-colors active:translate-y-px"
                         >
-                            <RefreshCw size={18} className={(loading || statsLoading) ? "animate-spin" : ""} />
-                            Refresh Data
-                        </button>
-                        <button 
-                            onClick={() => { clearSuperAdminPin(); setIsPinVerified(false); }}
-                            className="p-2 text-ink-3 hover:text-err hover:bg-err-soft rounded-xl transition-all"
-                            title="Lock Dashboard"
-                        >
-                            <Lock size={20} />
+                            <RefreshCw size={17} className={(loading || statsLoading) ? "animate-spin" : ""} />
+                            Refresh data
                         </button>
                         <button
+                            type="button"
+                            onClick={() => { clearSuperAdminPin(); setIsPinVerified(false); }}
+                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface text-ink ring-1 ring-inset ring-line hover:bg-white transition-transform active:scale-95"
+                            title="Lock Dashboard"
+                            aria-label="Lock Dashboard"
+                        >
+                            <Lock size={18} />
+                        </button>
+                        <button
+                            type="button"
                             onClick={async () => { clearSuperAdminPin(); try { sessionStorage.removeItem(DASHBOARD_CACHE); } catch { /* ignore */ } await supabase.auth.signOut(); clearRequestCache(); window.location.href = '/super-admin'; }}
-                            className="p-2 text-ink-3 hover:text-err hover:bg-err-soft rounded-xl transition-all"
+                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-block-seashell hover:bg-[#33322f] transition-transform active:scale-95"
                             title={scope?.email ? `Sign out (${scope.email})` : 'Sign out'}
                             aria-label="Sign out"
                         >
-                            <LogOut size={20} />
+                            <LogOut size={18} />
                         </button>
                     </div>
-                </div>
+                </header>
 
-                {/* Stats Overview */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-                    <div className="bg-surface p-6 rounded-2xl border border-line shadow-sm hover:shadow-md transition-shadow">
-                        <div className="flex items-center gap-4 mb-3">
-                            <div className="p-3 bg-info-soft text-info rounded-xl">
-                                <Building2 size={24} />
-                            </div>
-                            <div>
-                                <p className="text-sm text-ink-2 font-medium">Active Groups</p>
-                                <p className="text-2xl font-bold text-ink">{statsLoading ? '...' : statsError ? '—' : totalOrgs}</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="bg-surface p-6 rounded-2xl border border-line shadow-sm hover:shadow-md transition-shadow">
-                        <div className="flex items-center gap-4 mb-3">
-                            <div className="p-3 bg-brand-50 text-brand-700 rounded-xl">
-                                <Users size={24} />
-                            </div>
-                            <div>
-                                <p className="text-sm text-ink-2 font-medium">Global Sevaks</p>
-                                <p className="text-2xl font-bold text-ink">{statsLoading ? '...' : statsError ? '—' : totalSevaks}</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="bg-surface p-6 rounded-2xl border border-line shadow-sm hover:shadow-md transition-shadow">
-                        <div className="flex items-center gap-4 mb-3">
-                            <div className="p-3 bg-ok-soft text-ok rounded-xl">
-                                <LayoutDashboard size={24} />
-                            </div>
-                            <div>
-                                <p className="text-sm text-ink-2 font-medium">Total Vihars</p>
-                                <p className="text-2xl font-bold text-ink">{statsLoading ? '...' : statsError ? '—' : totalEntries}</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="bg-surface p-6 rounded-2xl border border-line shadow-sm hover:shadow-md transition-shadow">
-                        <div className="flex items-center gap-4 mb-3">
-                            <div className="p-3 bg-brand-50 text-brand-700 rounded-xl">
-                                <PieChart size={24} />
-                            </div>
-                            <div>
-                                <p className="text-sm text-ink-2 font-medium">Pending Approvals</p>
-                                <p className="text-2xl font-bold text-brand-700">{loading ? '...' : requestsError ? '—' : pendingRequests}</p>
-                            </div>
-                        </div>
-                    </div>
+                {/* Stats Overview: totals across vSeva + SSG; hover or focus a tile for the split */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <KpiTile icon={<Building2 />} tone="lavender" label="Active Groups"
+                        value={statsLoading ? '...' : statsError ? '—' : totalOrgs} split={orgsSplit} ready={!statsLoading && !statsError} />
+                    <KpiTile icon={<Users />} tone="tea" label="Global Sevaks"
+                        value={statsLoading ? '...' : statsError ? '—' : totalSevaks} split={sevaksSplit} ready={!statsLoading && !statsError} />
+                    <KpiTile icon={<LayoutDashboard />} tone="sky" label="Total Vihars"
+                        control={viharPeriods && (
+                            <ViharYearSelector selectedStartYear={selectedVY} currentStartYear={currentVY} onChange={setSelectedVY} allTime />
+                        )}
+                        value={statsLoading ? '...' : statsError ? '—' : totalEntries} split={entriesSplit} ready={!statsLoading && !statsError} />
+                    <KpiTile icon={<PieChart />} tone="saffron" label="Pending Approvals"
+                        value={loading ? '...' : requestsError ? '—' : totalPending} split={pendingSplit} ready={!loading && !requestsError} />
                 </div>
 
                 {/* Registration Requests Table */}
                 <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-4">
-                            <h2 className="text-lg font-bold text-ink flex items-center gap-2">
-                                <MessageCircle size={18} className="text-brand-700" />
-                                Pending Organization Requests
-                            </h2>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <h2 className="display text-2xl sm:text-[1.75rem] font-bold text-ink">Pending Organization Requests</h2>
                             {pendingRequests > 0 && (
-                                <span className="px-2 py-0.5 bg-brand-100 text-brand-700 text-xs font-bold rounded-full">
+                                <span className="inline-flex h-7 items-center whitespace-nowrap rounded-full bg-brand px-3 text-[13px] font-semibold text-ink">
                                     {pendingRequests} New
                                 </span>
                             )}
@@ -588,16 +656,16 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                         {requests.length > 0 && (
                             <button
                                 onClick={downloadAllRequestsPDF}
-                                className="flex items-center gap-2 px-4 py-2 bg-info-soft text-info rounded-xl hover:bg-info-soft transition-all font-bold text-xs shadow-sm"
+                                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full bg-surface px-4 text-sm font-medium text-ink ring-1 ring-inset ring-line hover:bg-white transition-colors active:translate-y-px"
                             >
                                 <Download size={16} /> Download All (PDF)
                             </button>
                         )}
                     </div>
-                    <div className="bg-surface rounded-3xl shadow-sm border border-line overflow-hidden">
+                    <div className="bg-surface rounded-card ring-1 ring-inset ring-line overflow-hidden">
                         <div className="overflow-x-auto">
-                            <table className="w-full text-left">
-                                <thead className="bg-sunken/60 text-ink-2 text-[11px] uppercase font-bold tracking-wider">
+                            <table className="w-full min-w-[720px] text-left">
+                                <thead className="bg-brand [&_th]:bg-brand text-ink/75 text-[11px] uppercase font-semibold tracking-wider">
                                     <tr>
                                         <th className="p-5 w-10"></th>
                                         <th className="p-5">Date</th>
@@ -610,9 +678,10 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                                 <tbody className="divide-y divide-line">
                                     {requests.length > 0 ? requests.map(req => (
                                         <React.Fragment key={req.id}>
-                                            <tr className="hover:bg-gray-50/50 transition-colors">
+                                            <tr className="hover:bg-canvas/70 transition-colors">
                                                 <td className="p-5">
-                                                    <button onClick={() => toggleRow(req.id)} className="w-8 h-8 rounded-lg hover:bg-sunken flex items-center justify-center text-ink-3 hover:text-ink-2 transition-colors">
+                                                    <button onClick={() => toggleRow(req.id)} className="w-9 h-9 rounded-full ring-1 ring-inset ring-line hover:bg-sunken flex items-center justify-center text-ink-2 hover:text-ink transition-colors"
+                                                        aria-label={expandedRows.has(req.id) ? 'Hide details' : 'Show details'}>
                                                         {expandedRows.has(req.id) ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                                                     </button>
                                                 </td>
@@ -633,22 +702,23 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                                                     <div className="flex items-center justify-end gap-3">
                                                         <button
                                                             onClick={() => handleApprove(req)}
-                                                            className="flex items-center gap-1.5 bg-[#25D366] hover:bg-[#20bd5a] text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm shadow-green-100 transition-all active:scale-95"
+                                                            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-block-tea px-4 text-[13px] font-semibold text-block-seashell hover:bg-[#1c4d45] transition-transform active:translate-y-px"
                                                         >
                                                             <Check size={14} /> Approve
                                                         </button>
                                                         <button
                                                             onClick={() => handleReject(req.id)}
-                                                            className="w-9 h-9 flex items-center justify-center text-ink-3 hover:text-err hover:bg-err-soft rounded-xl transition-colors"
+                                                            className="w-9 h-9 flex items-center justify-center rounded-full ring-1 ring-inset ring-line text-ink-2 hover:text-err hover:bg-err-soft hover:ring-transparent transition-colors"
                                                             title="Reject"
+                                                            aria-label="Reject"
                                                         >
-                                                            <X size={20} />
+                                                            <X size={17} />
                                                         </button>
                                                     </div>
                                                 </td>
                                             </tr>
                                             {expandedRows.has(req.id) && (
-                                                <tr className="bg-gray-50/80">
+                                                <tr className="bg-canvas">
                                                     <td colSpan={6} className="p-8">
                                                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 text-sm">
                                                             <div className="space-y-1">
@@ -715,23 +785,20 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
 
                 {/* Current Groups / Activity Status Table */}
                 <div className="space-y-4">
-                    <h2 className="text-lg font-bold text-ink flex items-center gap-2">
-                        <Building2 size={18} className="text-info" />
-                        Managed Organizations
-                    </h2>
+                    <h2 className="display text-2xl sm:text-[1.75rem] font-bold text-ink">Managed Organizations</h2>
 
                     {/* Search, filters and sort */}
-                    <div className="bg-surface rounded-3xl shadow-sm border border-line p-4 md:p-5 space-y-3">
+                    <div className="bg-surface rounded-card ring-1 ring-inset ring-line p-4 md:p-5 space-y-3">
                         <div className="flex flex-col md:flex-row gap-3">
                             <label className="relative flex-1">
                                 <span className="sr-only">Search groups</span>
-                                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3" />
+                                <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-3" aria-hidden />
                                 <input
                                     type="search"
                                     value={orgSearch}
                                     onChange={e => setOrgSearch(e.target.value)}
                                     placeholder="Search by group, Org ID, Captain, mobile, email, town, city or state"
-                                    className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-sunken/60 border border-line text-sm text-ink outline-none focus:ring-2 focus:ring-brand-100"
+                                    className="w-full h-11 pl-11 pr-4 rounded-full bg-white ring-1 ring-inset ring-line text-[15px] text-ink placeholder:text-ink-3/70 outline-none focus:ring-2 focus:ring-ink"
                                 />
                             </label>
                             <div className="md:w-72 flex items-center gap-2">
@@ -770,8 +837,9 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
 
                     {/* One compact row per group: everything readable at a glance (fixed column widths; long text wraps
                         inside its cell, emails are cut with the full address on hover) */}
-                    <div className="bg-surface rounded-3xl shadow-sm border border-line overflow-hidden">
-                        <div className="overflow-x-auto">
+                    <div className="bg-surface rounded-card ring-1 ring-inset ring-line overflow-hidden">
+                        {/* The rows scroll inside this box (header stays pinned), so the page around it doesn't move */}
+                        <div className="overflow-auto overscroll-contain max-h-[min(70vh,640px)]">
                             <table className="w-full min-w-[980px] table-fixed text-left text-[13px]">
                                 <colgroup>
                                     <col className="w-[70px]" />
@@ -782,7 +850,7 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                                     <col className="w-[124px]" />
                                     <col className="w-[230px]" />
                                 </colgroup>
-                                <thead className="bg-sunken/60 text-ink-2 text-[11px] uppercase font-bold tracking-wider">
+                                <thead className="sticky top-0 z-10 bg-brand [&_th]:bg-brand text-ink/75 text-[11px] uppercase font-semibold tracking-wider">
                                     <tr>
                                         {sortHeader('serial', 'ID')}
                                         {sortHeader('name', 'Group')}
@@ -800,9 +868,9 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                                         const last = stat.last_updated ? new Date(stat.last_updated) : null;
                                         const daysAgo = last ? Math.floor((Date.now() - last.getTime()) / DAY_MS) : null;
                                         return (
-                                            <tr key={stat.org_id} className="align-middle hover:bg-sunken/30 transition-colors">
+                                            <tr key={stat.org_id} className="align-middle hover:bg-canvas/70 transition-colors">
                                                 <td className="px-3 py-2">
-                                                    <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[11px] font-black tracking-wide bg-brand text-ink select-all">
+                                                    <span className="num inline-flex h-6 items-center justify-center px-2.5 rounded-full text-[11px] font-bold tracking-wide bg-brand text-ink select-all">
                                                         {serialById.get(stat.org_id)}
                                                     </span>
                                                 </td>
@@ -822,10 +890,10 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                                                     </p>
                                                 </td>
                                                 <td className="px-3 py-2 text-center">
-                                                    <span className="inline-block min-w-[2.5rem] px-2 py-0.5 bg-brand-50 text-brand-700 text-xs font-bold rounded-md">{stat.total_sevaks}</span>
+                                                    <span className="num inline-flex h-6 min-w-[2.5rem] items-center justify-center px-2 bg-ok-soft text-ok text-xs font-bold rounded-full">{stat.total_sevaks}</span>
                                                 </td>
                                                 <td className="px-3 py-2 text-center">
-                                                    <span className="inline-block min-w-[2.5rem] px-2 py-0.5 bg-info-soft text-info text-xs font-bold rounded-md">{stat.total_entries}</span>
+                                                    <span className="num inline-flex h-6 min-w-[2.5rem] items-center justify-center px-2 bg-info-soft text-info text-xs font-bold rounded-full">{stat.total_entries}</span>
                                                 </td>
                                                 <td className="px-3 py-2 whitespace-nowrap">
                                                     {last ? (
@@ -865,7 +933,7 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                                                                             : `whatsapp://send?phone=${phone}&text=${encodedMsg}`;
                                                                         window.open(waLink, '_blank');
                                                                     }}
-                                                                    className="inline-flex h-8 w-8 items-center justify-center bg-[#25D366] hover:bg-[#20bd5a] text-white rounded-lg transition-all active:scale-95"
+                                                                    className="inline-flex h-9 w-9 items-center justify-center bg-[#25D366] hover:bg-[#20bd5a] text-white rounded-full transition-transform active:scale-95"
                                                                     title="Send WhatsApp reminder"
                                                                     aria-label={`Send WhatsApp reminder to ${admin.full_name || 'the Captain'}`}
                                                                 >
@@ -873,7 +941,7 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                                                                 </button>
                                                                 <a
                                                                     href={`tel:+91${admin.mobile}`}
-                                                                    className="inline-flex h-8 w-8 items-center justify-center bg-sunken hover:bg-line text-ink rounded-lg transition-all active:scale-95"
+                                                                    className="inline-flex h-9 w-9 items-center justify-center bg-surface ring-1 ring-inset ring-line hover:bg-white text-ink rounded-full transition-transform active:scale-95"
                                                                     title={`Call ${admin.mobile}`}
                                                                     aria-label={`Call ${admin.full_name || 'the Captain'}`}
                                                                 >
@@ -884,7 +952,7 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                                                         {admin?.id && admin.is_active !== false && (
                                                             <button
                                                                 onClick={() => setOpenAs({ org: stat, captain: admin })}
-                                                                className="inline-flex h-8 items-center gap-1.5 px-3 bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold rounded-lg whitespace-nowrap transition-all active:scale-95"
+                                                                className="inline-flex h-9 items-center gap-1.5 px-3.5 bg-brand hover:bg-brand-600 text-ink text-xs font-semibold rounded-full whitespace-nowrap transition-transform active:translate-y-px"
                                                                 title={`Open ${stat.org_name} as its Captain`}
                                                             >
                                                                 <LogIn size={14} /> Open as Captain

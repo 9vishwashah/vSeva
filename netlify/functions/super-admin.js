@@ -77,6 +77,65 @@ async function orgStatsWithCaptains(sb, scope) {
         .map((row) => ({ ...row, brand: brandById.get(row.org_id), captain: captainByOrg.get(row.org_id) || null }));
 }
 
+// Headline totals per platform for the dashboard's KPI tiles (platform owner only). Each site's page still lists
+// only its own brand's groups and requests; these are just the counts, so the vSeva page can show vSeva + SSG
+// totals with the split on hover. -> { vseva: { groups, sevaks, vihars, pending }, ssg: {...} } or null.
+async function platformTotals(sb) {
+    const [orgsRes, statsRes, pendingRes] = await Promise.all([
+        sb.from('organizations').select('id, brand'),
+        sb.rpc('get_org_activity_stats'),
+        sb.from('registration_requests').select('brand').eq('status', 'pending'),
+    ]);
+    if (orgsRes.error || statsRes.error || pendingRes.error) return null; // e.g. no brand column yet: tiles fall back
+    const brandById = new Map((orgsRes.data || []).map((o) => [o.id, o.brand || 'vseva']));
+    const totals = {};
+    const slot = (b) => (totals[b] ||= { groups: 0, sevaks: 0, vihars: 0, pending: 0 });
+    for (const row of statsRes.data || []) {
+        if (!brandById.has(row.org_id)) continue;
+        const t = slot(brandById.get(row.org_id));
+        t.groups += 1;
+        t.sevaks += Number(row.total_sevaks) || 0;
+        t.vihars += Number(row.total_entries) || 0;
+    }
+    for (const r of pendingRes.data || []) slot(r.brand || 'vseva').pending += 1;
+    slot('vseva'); slot('ssg'); // both always present, so the split reads "vSeva | SSG" even when one is 0
+    return totals;
+}
+
+// Vihar Year start year for a 'YYYY-MM-DD' date. Same rule as services/viharYear.ts: a VY runs Oct 14 -> Jul 13, and
+// the Chaturmas gap (Jul 14 - Oct 13) counts toward the VY that starts that October.
+function viharYearStart(dateStr) {
+    const [y, m, d] = String(dateStr).slice(0, 10).split('-').map(Number);
+    if (m < 7 || (m === 7 && d <= 13)) return y - 1;
+    return y;
+}
+
+// Approved Vihars counted per platform by Vihar Year, for the Total Vihars VY picker.
+// The platform owner gets every platform (like platformTotals); anyone else only the brands in their scope.
+// -> { vseva: { vy: { 2025: n } }, ssg: {...} } or null.
+async function viharPeriods(sb, scope) {
+    const orgsQuery = sb.from('organizations').select('id, brand');
+    const orgsRes = await (scope.owner ? orgsQuery : scopeQuery(orgsQuery, scope));
+    if (orgsRes.error) return null;
+    const brandById = new Map((orgsRes.data || []).map((o) => [o.id, o.brand || 'vseva']));
+    const out = {};
+    const PAGE = 1000; // PostgREST returns at most 1000 rows per request
+    for (let from = 0; ; from += PAGE) {
+        const { data, error } = await sb.from('vihar_entries').select('organization_id, vihar_date')
+            .eq('status', 'approved').order('id').range(from, from + PAGE - 1);
+        if (error) return null;
+        for (const e of data || []) {
+            const brand = brandById.get(e.organization_id);
+            if (!brand || !e.vihar_date) continue;
+            const slot = (out[brand] ||= { vy: {} });
+            const vy = viharYearStart(e.vihar_date);
+            slot.vy[vy] = (slot.vy[vy] || 0) + 1;
+        }
+        if (!data || data.length < PAGE) break;
+    }
+    return out;
+}
+
 async function rawHandler(event) {
     try {
         if (event.httpMethod !== 'POST') {
@@ -95,8 +154,13 @@ async function rawHandler(event) {
 
             // Everything the Super Admin dashboard shows, in one request (scope, pending requests, groups + Captains)
             case 'dashboard': {
-                const [pending, stats] = await Promise.all([pendingRequests(sb, scope), orgStatsWithCaptains(sb, scope)]);
-                return ok({ scope: { email: user.email, all: scope.all, brands: scope.brands, owner: !!scope.owner }, pending, stats });
+                const [pending, stats, totals, periods] = await Promise.all([
+                    pendingRequests(sb, scope),
+                    orgStatsWithCaptains(sb, scope),
+                    scope.owner ? platformTotals(sb) : Promise.resolve(null),
+                    viharPeriods(sb, scope),
+                ]);
+                return ok({ scope: { email: user.email, all: scope.all, brands: scope.brands, owner: !!scope.owner }, pending, stats, totals, viharPeriods: periods });
             }
 
             case 'open_as': {

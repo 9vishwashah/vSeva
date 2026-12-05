@@ -9,9 +9,14 @@ import { syncGroupCities, syncRoutePlaces } from './_shared/geoResolver.js';
 
 // Public Vihar route directory (vSeva website: landing page section + /vihar-routes).
 //
-// POST { action: 'refresh' } (Super Admin only): reads every vSeva group's routes (Manage Routes) and its Captain,
-// tidies and merges them, and publishes ONE public file to Supabase Storage:
+// POST { action: 'refresh', part } (Super Admin only): reads every vSeva group's routes (Manage Routes) and its Captain,
+// tidies and merges them, and publishes public files to Supabase Storage:
 //   <SUPABASE_URL>/storage/v1/object/public/public-data/route-directory.json
+// part (each has its own button on the Super Admin card):
+//   'leaderboard' publishes only leaderboard.json (Top Vihar Sevaks / groups), no map lookups
+//   'routes'      publishes only route-directory.json, using the map places already saved, no lookups
+//   'map'         looks up a batch of new map places (group cities, route places), then publishes both files
+//   'all'         (default) everything, as 'map'
 // The website only reads that file, so visitors cost no database or Netlify function requests, and the
 // "Last updated" date changes only when a Super Admin refreshes. (Owner's decisions, 23 Nov 2026: every vSeva
 // group's routes, Captain name and number always shown, vSeva only, manual refresh.)
@@ -187,6 +192,17 @@ const avatarPath = (url) => {
   return m ? m[1] : '';
 };
 
+// Age band for the leaderboard's "Age" ranking, from the date of birth (only the band is published, never the date):
+// 0 under 40 or not given, 1 = 40s, 2 = 50s, 3 = 60s, 4 = 70+. The page weighs each Vihar by the band.
+function ageBand(dob) {
+  if (!dob || !/^\d{4}-\d{2}-\d{2}/.test(String(dob))) return 0;
+  const [ty, tm, td] = todayIST().split('-').map(Number);
+  const [y, m, d] = String(dob).slice(0, 10).split('-').map(Number);
+  const age = ty - y - (tm < m || (tm === m && td < d) ? 1 : 0);
+  if (!(age > 0 && age < 120)) return 0;
+  return age >= 70 ? 4 : age >= 60 ? 3 : age >= 50 ? 2 : age >= 40 ? 1 : 0;
+}
+
 async function buildLeaderboard(sb, { placeCache = {}, lookups = 4 } = {}) {
   const orgs = await readAll(() => sb.from('organizations').select('id, name, city, town').is('brand', null).order('id'));
   const orgIds = orgs.map((o) => o.id);
@@ -206,7 +222,7 @@ async function buildLeaderboard(sb, { placeCache = {}, lookups = 4 } = {}) {
   // Captain / Vice Captain login, not a person; Captains have their own Sevak account for their Vihars.
   const people = (await readAll(() =>
     sb.from('profiles')
-      .select('username, full_name, gender, organization_id, avatar_url, is_active')
+      .select('username, full_name, gender, organization_id, avatar_url, is_active, date_of_birth')
       .in('organization_id', orgIds)
       .eq('role', 'sevak')
       .order('username'))).filter((p) => p.is_active !== false);
@@ -221,7 +237,7 @@ async function buildLeaderboard(sb, { placeCache = {}, lookups = 4 } = {}) {
   const groups = orgs.map((o) => ({ n: clean(o.name) || 'Vihar Seva Group', c: placeOf(o), vyV: 0, vyK: 0, allV: 0, allK: 0, vyS: new Set() }));
   const person = new Map(people.filter((p) => p.username).map((p) => [p.username, p]));
   const sevaks = new Map(); // username -> totals
-  const newSevak = (u, p, gi) => ({ n: titleCase(p.full_name || ''), g: genderOf(p.gender), o: orgIndex.get(p.organization_id) ?? gi, a: avatarPath(p.avatar_url), b: accountBadges[String(u).trim().toLowerCase()] || '', vyV: 0, vyK: 0, allV: 0, allK: 0 });
+  const newSevak = (u, p, gi) => ({ n: titleCase(p.full_name || ''), g: genderOf(p.gender), o: orgIndex.get(p.organization_id) ?? gi, a: avatarPath(p.avatar_url), b: accountBadges[String(u).trim().toLowerCase()] || '', y: ageBand(p.date_of_birth), vyV: 0, vyK: 0, allV: 0, allK: 0 });
 
   for (const e of entries) {
     const gi = orgIndex.get(e.organization_id);
@@ -248,14 +264,19 @@ async function buildLeaderboard(sb, { placeCache = {}, lookups = 4 } = {}) {
 
   return {
     vy: { startYear: currentVY, label: `VY ${currentVY}-${String(currentVY + 1).slice(-2)}` },
-    // [name, gender M|F|'', groupIndex, vyVihars, vyKm, allVihars, allKm, photo?, badge?]. photo is the profile photo's
-    // path in the public "avatars" bucket (the page adds the bucket's address), '' when there is none; badge is the
-    // verified-tick title (e.g. Team vSeva). Both are left off when a Sevak has neither.
+    // [name, gender M|F|'', groupIndex, vyVihars, vyKm, allVihars, allKm, photo?, badge?, ageBand?]. photo is the profile
+    // photo's path in the public "avatars" bucket (the page adds the bucket's address), '' when there is none; badge is
+    // the verified-tick title (e.g. Team vSeva); ageBand (1-4, see ageBand()) gives elder Sevaks more weight in the
+    // page's "Age" ranking. Trailing empty fields are left off. The date of birth itself is never published.
     // Everyone in a vSeva group is listed (0-Vihar Sevaks last), so the page can find any name.
     sevaks: [...sevaks.values()]
       .filter((s) => s.n)
       .sort((a, b) => b.allV - a.allV || a.n.localeCompare(b.n))
-      .map((s) => [s.n, s.g, s.o, s.vyV, round1(s.vyK), s.allV, round1(s.allK), ...(s.a || s.b ? [s.a] : []), ...(s.b ? [s.b] : [])]),
+      .map((s) => {
+        const row = [s.n, s.g, s.o, s.vyV, round1(s.vyK), s.allV, round1(s.allK), s.a || '', s.b || '', s.y || 0];
+        while (row.length > 7 && !row[row.length - 1]) row.pop(); // drop trailing empty photo / badge / band
+        return row;
+      }),
     // [name, city, vyVihars, vyKm, allVihars, allKm, activeSevaksThisVY, lat, lng]. Every group is kept, in the same
     // order as the Sevak rows' group index refers to (the page hides groups with no Vihars). lat / lng place the
     // group on the website map (null until its place is known).
@@ -270,26 +291,34 @@ async function buildLeaderboard(sb, { placeCache = {}, lookups = 4 } = {}) {
 async function rawHandler(event) {
   try {
     if (event.httpMethod !== 'POST') return { statusCode: 405, body: JSON.stringify({ error: 'Method Not Allowed' }) };
-    const { action } = JSON.parse(event.body || '{}');
+    const { action, part = 'all' } = JSON.parse(event.body || '{}');
     if (action !== 'refresh') throw new HttpError(400, 'Unknown action');
+    if (!['all', 'leaderboard', 'routes', 'map'].includes(part)) throw new HttpError(400, 'Unknown part');
+    // Only 'map' / 'all' look new places up on the map (slow, external); the others use what is already saved.
+    const lookUp = part === 'all' || part === 'map';
+    const publishBoard = part !== 'routes';
+    const publishRoutes = part !== 'leaderboard';
     const { sb } = await requireAdmin(event);
     const generatedAt = new Date().toISOString();
 
     // 1. Top Vihar Sevaks / groups for the landing page, each group with its place on the map
     const placeCache = await readPublished(sb, 'place-coords.json');
-    const { placeCache: newCache, placesPending, orgs, places, ...board } = await buildLeaderboard(sb, { placeCache });
+    const { placeCache: newCache, placesPending, orgs, places, ...board } = await buildLeaderboard(sb, { placeCache, lookups: lookUp ? 4 : 0 });
 
     // 2. map data: each group's standard city (Nerul -> Navi Mumbai) and where its route places are. Looked up a
     //    batch at a time; the Super Admin card repeats the refresh while placesLeft > 0.
     const located = (orgs || []).map((o, i) => ({ id: o.id, lat: board.groups[i]?.[7] ?? null, lng: board.groups[i]?.[8] ?? null, area: [places?.[i]?.town, places?.[i]?.city].map((s) => clean(s)).filter(Boolean).join(', ') }));
     let placesByOrg = null, placesLeft = 0;
     try {
-      const cities = await syncGroupCities(sb, readAll, located, { budgetMs: 1500 });
+      const cities = await syncGroupCities(sb, readAll, located, { budgetMs: lookUp ? 1500 : 0 });
       board.groups.forEach((g, i) => { g[9] = cities.get(orgs[i].id) || null; });
-      const rawRoutes = await readAll(() => sb.from('area_routes').select('organization_id, from_name, to_name, distance_km').in('organization_id', orgs.map((o) => o.id)).order('id'));
-      const synced = await syncRoutePlaces(sb, readAll, located.map((g, i) => ({ ...g, area: [cities.get(g.id), g.area].filter(Boolean).join(', ') })), rawRoutes, { budgetMs: 4000 });
-      placesByOrg = synced.byOrg;
-      placesLeft = synced.pending + (cities.left || 0); // route places and group cities still to look up
+      if (publishRoutes) {
+        const rawRoutes = await readAll(() => sb.from('area_routes').select('organization_id, from_name, to_name, distance_km').in('organization_id', orgs.map((o) => o.id)).order('id'));
+        const synced = await syncRoutePlaces(sb, readAll, located.map((g, i) => ({ ...g, area: [cities.get(g.id), g.area].filter(Boolean).join(', ') })), rawRoutes, { budgetMs: lookUp ? 4000 : 0 });
+        placesByOrg = synced.byOrg;
+        placesLeft = synced.pending;
+      }
+      placesLeft += cities.left || 0; // route places and group cities still to look up
     } catch (err) {
       console.warn('[route-directory] map places skipped:', err?.message || err); // the lists still publish
     }
@@ -305,13 +334,13 @@ async function rawHandler(event) {
       // [from, to, km, groupIndexes[], via, mapsUrl, fromPoint, toPoint]
       routes,
     };
-    await publish(sb, JSON.stringify(doc));
-    await publish(sb, JSON.stringify({ v: 1, generatedAt, ...board }), 'leaderboard.json');
+    if (publishRoutes) await publish(sb, JSON.stringify(doc));
+    if (publishBoard) await publish(sb, JSON.stringify({ v: 1, generatedAt, ...board }), 'leaderboard.json');
     if (newCache && JSON.stringify(newCache) !== JSON.stringify(placeCache)) await publish(sb, JSON.stringify(newCache), 'place-coords.json');
     const mapped = board.groups.filter((g) => g[7] != null).length;
     const pointed = routes.filter((r) => r[6] && r[7]).length;
 
-    return { statusCode: 200, body: JSON.stringify({ generatedAt, stats: { ...doc.stats, sevaks: board.sevaks.length, mapped, mapPending: placesPending || 0, routesPlaced: pointed, placesLeft } }) };
+    return { statusCode: 200, body: JSON.stringify({ generatedAt, part, stats: { ...doc.stats, sevaks: board.sevaks.length, mapped, mapPending: placesPending || 0, routesPlaced: pointed, placesLeft } }) };
   } catch (err) {
     return errorResponse(err);
   }

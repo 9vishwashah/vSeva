@@ -313,8 +313,10 @@
   color: var(--saffron-deep);
 }
 
-/* Horizontal galleries (screens, steps): native scrolling with snap */
-.vs-strip {
+/* Horizontal galleries (screens, steps): native scrolling with snap. :where() keeps this at zero specificity so the
+   responsive classes on each strip (md:grid-flow-row md:grid-cols-3 md:overflow-visible …) take over at their
+   breakpoint; as a plain class rule (later in the cascade) it overrode them, squashing the steps into a strip. */
+:where(.vs-strip) {
   display: grid;
   grid-auto-flow: column;
   gap: 1.25rem;
@@ -325,7 +327,7 @@
   scrollbar-color: var(--line-strong) transparent;
   padding-bottom: 1rem;
 }
-.vs-strip > * { scroll-snap-align: start; }
+:where(.vs-strip) > * { scroll-snap-align: start; }
 
 /* Documentation article */
 .vs-doc h2 { font-family: var(--display); font-weight: 800; font-size: clamp(1.7rem, 3vw, 2.2rem); letter-spacing: -0.025em; line-height: 1.1; margin: 3.5rem 0 1rem; padding-top: 2rem; border-top: 1px solid var(--line); }

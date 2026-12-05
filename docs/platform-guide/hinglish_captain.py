@@ -4,7 +4,7 @@
 # Names of app screens and buttons (spans with class "ui", "My Vihars", "Submit Entry" ...) stay in English
 # because the screenshots show the English app.
 #   python hinglish_captain.py            (run build_guides.py first if the English guide changed)
-import pathlib, re, subprocess, sys
+import pathlib, re, shutil, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
 root = here.parent.parent
@@ -298,4 +298,6 @@ pdf_path = here / 'vSeva Captain Guide (Hinglish).pdf'
 subprocess.run([r'C:\Program Files\Google\Chrome\Application\chrome.exe', '--headless=new', '--disable-gpu',
                 '--no-pdf-header-footer', '--virtual-time-budget=15000', f'--print-to-pdf={pdf_path}',
                 html_path.as_uri()], check=True, capture_output=True)
-print('ok ->', pdf_path.name)
+# The website's copy (vseva.vjas.in guides, GUIDES in brands/vseva/site/content.ts).
+shutil.copyfile(pdf_path, here.parent.parent / 'public' / 'vseva-site' / 'vSeva-Captain-Guide-Hinglish.pdf')
+print('ok ->', pdf_path.name, '+ public/vseva-site/vSeva-Captain-Guide-Hinglish.pdf')
