@@ -380,7 +380,7 @@ export const dataService = {
   // their own row. Used by the Vihar Sevak picker so a Sevak submitting an entry
   // can still search/select org-mates by name; returns only username/full_name/
   // gender (never mobile/blood group/emergency contact/address).
-  async getOrgRoster(orgId: string, includeInactive: boolean = false): Promise<Pick<UserProfile, 'username' | 'full_name' | 'gender' | 'avatar_url'>[]> {
+  async getOrgRoster(orgId: string, includeInactive: boolean = false): Promise<Pick<UserProfile, 'username' | 'full_name' | 'gender' | 'avatar_url' | 'alias'>[]> {
     return getCached(`orgRoster:${orgId}:${includeInactive}`, async () => {
       try {
         return await groupRead<any[]>('get_org_roster', { p_org: orgId, p_include_inactive: includeInactive }, 'get-org-roster', { orgId, includeInactive });

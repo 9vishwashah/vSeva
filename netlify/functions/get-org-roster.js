@@ -34,7 +34,9 @@ async function rawHandler(event) {
             return q;
         };
 
-        let { data, error } = await buildQuery('username, full_name, gender, avatar_url, role');
+        // alias (e.g. a register number "VP 47"): the Captain's reference name, searchable in the Vihar Sevak picker
+        let { data, error } = await buildQuery('username, full_name, gender, avatar_url, role, alias');
+        if (error) ({ data, error } = await buildQuery('username, full_name, gender, avatar_url, role'));
         if (error) {
             // avatar_url needs scripts/add_avatar_url.sql run first — fall back to
             // the narrower select rather than erroring the whole roster out.

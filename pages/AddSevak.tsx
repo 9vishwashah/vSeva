@@ -8,8 +8,9 @@ import BulkSevakImport from '../components/BulkSevakImport';
 import BottomSheet from '../components/BottomSheet';
 import { deliverPdf, deliverFile } from '../services/pdfDelivery';
 import { dataService } from '../services/dataService';
+import { searchSevaks } from '../services/sevakSearch';
 import { OCCUPATIONS } from '../services/occupations';
-import { UserPlus, Loader2, CheckCircle, Users, Copy, Check, Trash2, AlertTriangle, Search, Clock, Edit2, X, Download, Printer, ArrowLeft, Footprints, KeyRound, Upload, FileText, Table } from 'lucide-react';
+import { UserPlus, Loader2, CheckCircle, Users, Copy, Check, Trash2, AlertTriangle, Search, Clock, Edit2, X, Download, Printer, ArrowLeft, Footprints, KeyRound, Upload, FileText, Table, Tag } from 'lucide-react';
 import ThemedSelect from '../components/ThemedSelect';
 import DateOfBirthField from '../components/DateOfBirthField';
 import { ageFromDob, dobWithAge, formatDob, isValidDob } from '../services/dateOfBirth';
@@ -217,7 +218,11 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
     }
   };
 
-  const openModal = (sevak: UserProfile) => {
+  // origin: the centre of the avatar that was tapped; the profile pop-up grows out of it (and shrinks back)
+  const [profileOrigin, setProfileOrigin] = useState<{ x: number; y: number } | null>(null);
+  const openModal = (sevak: UserProfile, from?: HTMLElement) => {
+    const r = from?.getBoundingClientRect();
+    setProfileOrigin(r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null);
     setSelectedSevak(sevak);
     setEditingId(null);
   };
@@ -306,21 +311,8 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
     return timeB - timeA;
   });
 
-  // Search by name, username, mobile or alias. Spaces and punctuation are ignored, so "vp47", "VP 47" and
-  // "vp-47" all find the alias "VP 47"; a Sevak whose alias is exactly what was typed is listed first
-  // (so "vp 4" shows VP 4 above VP 40-49).
-  const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const q = searchQuery.trim().toLowerCase();
-  const qs = squash(q);
-  const words = q.split(/\s+/).map(squash).filter(Boolean);
-  const filteredSevaks = !q ? sortedSevaks : sortedSevaks
-    .filter(sevak =>
-      sevak.full_name.toLowerCase().includes(q) ||
-      // "tejash shah" finds "Tejash Satishkumar Shah": every word somewhere in the name
-      (words.length > 1 && words.every(w => squash(sevak.full_name).includes(w))) ||
-      (qs !== '' && (squash(sevak.full_name).includes(qs) || squash(sevak.username).includes(qs) || squash(sevak.alias || '').includes(qs))) ||
-      (/^[\d\s+-]+$/.test(q) && sevak.mobile.includes(q.replace(/\D/g, ''))))
-    .sort((a, b) => Number(squash(b.alias || '') === qs) - Number(squash(a.alias || '') === qs));
+  // name, username, alias ("vp47" = "VP 47") or mobile; an exact alias match first (services/sevakSearch.ts)
+  const filteredSevaks = searchSevaks(sortedSevaks, searchQuery);
 
   // Sr. No. follows the order Sevaks were added (#1 = the first one ever added) and stays with the card,
   // whatever order the cards are shown in.
@@ -561,7 +553,6 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
               ) : (
                 filteredSevaks.map((sevak, index) => {
                   const { label, color } = formatLastLogin(sevak.last_login_at);
-                  const statusDotColor = color.replace('text-', 'bg-');
                   const { label: viharLabel, color: viharColor } = formatLastVihar(lastViharMap[sevak.username]);
                   const pct = getProfileCompletion(sevak);
 
@@ -576,20 +567,33 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
                           </span>
                           <h3 className="text-[16px] font-semibold text-ink truncate group-hover:text-brand-700 transition-colors">
                             {sevak.full_name}
-                            {sevak.alias && <span className="font-semibold text-ink-2"> ({sevak.alias})</span>}
                           </h3>
                         </div>
-                        {/* Last seen */}
-                        <div className="flex items-center gap-1.5 whitespace-nowrap bg-sunken h-6 px-2.5 rounded-full flex-shrink-0">
-                           <div className={`w-1.5 h-1.5 rounded-full ${statusDotColor} shadow-sm`}></div>
-                           <span className={`text-[12px] font-semibold ${color}`}>{label}</span>
-                        </div>
+                        {/* Last seen + send login: "Never" = not signed in yet, so the login message is one tap away.
+                            The label keeps showing when they last opened the app; the tap always sends the login. */}
+                        <a
+                          href={`https://wa.me/91${sevak.mobile}?text=${generateWhatsAppMessage(sevak)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Send login details to ${sevak.full_name} on WhatsApp`}
+                          aria-label={`Last seen ${label}. Send login details to ${sevak.full_name} on WhatsApp`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center gap-1.5 whitespace-nowrap h-8 pl-2 pr-3 rounded-full flex-shrink-0 bg-[#25D366]/10 ring-1 ring-inset ring-[#25D366]/30 hover:bg-[#25D366]/20 active:scale-[0.97] transition"
+                        >
+                          <svg viewBox="0 0 24 24" fill="currentColor" className="w-[15px] h-[15px] shrink-0 text-[#128C4B]" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+                          <span className={`text-[12px] font-semibold ${color}`}>{label}</span>
+                        </a>
                       </div>
 
-                      {/* Bottom Row: Completion Ring + Profile + WhatsApp + Last Vihar reminder */}
+                      {/* Bottom Row: avatar (opens the profile) + alias + Last Vihar reminder */}
                       <div className="mt-3 flex min-w-0 gap-2 items-center">
-                        {/* Circular Progress - now in bottom row */}
-                        <div className="w-12 h-12 flex-shrink-0" title={`${pct}% profile complete`}>
+                        <button
+                          type="button"
+                          onClick={(e) => openModal(sevak, e.currentTarget)}
+                          className="w-12 h-12 flex-shrink-0 rounded-full transition-transform hover:scale-[1.06] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                          title={`Open ${sevak.full_name}'s profile (${pct}% complete)`}
+                          aria-label={`Open ${sevak.full_name}'s profile, ${pct}% complete`}
+                        >
                           <CircularProgressBar
                             percent={pct}
                             animate={false}
@@ -598,23 +602,18 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
                             trackColor="#e5e7eb"
                             centerContent={<Avatar name={sevak.full_name} url={sevak.avatar_url} size={34} className="text-[11px]" />}
                           />
-                        </div>
-                        <button
-                          onClick={() => openModal(sevak)}
-                          className="shrink-0 h-9 px-3 bg-brand-50 hover:bg-brand-100 text-brand-700 ring-1 ring-inset ring-brand-100 rounded-full font-semibold text-[13px] transition-colors flex justify-center items-center"
-                        >
-                          Profile
                         </button>
-                        <a
-                          href={`https://wa.me/91${sevak.mobile}?text=${generateWhatsAppMessage(sevak)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center justify-center w-9 h-9 bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#128C4B] rounded-full transition-colors shrink-0"
-                          title="Notify via WhatsApp"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <svg viewBox="0 0 24 24" fill="currentColor" className="w-[15px] h-[15px] shrink-0" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-                        </a>
+                        {/* Alias: many groups know Sevaks by it (e.g. a register number "VP 47"), so it gets its own
+                            badge that never gets cut off by a long name */}
+                        {sevak.alias && (
+                          <span
+                            className="shrink-0 max-w-[45%] h-9 px-3 inline-flex items-center gap-1.5 rounded-full bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100"
+                            title={`Alias: ${sevak.alias}`}
+                          >
+                            <Tag size={13} className="shrink-0" aria-hidden="true" />
+                            <span className="num truncate text-[13px] font-bold">{sevak.alias}</span>
+                          </span>
+                        )}
                         <a
                           href={`https://wa.me/91${sevak.mobile}?text=${generateViharReminderMessage(sevak)}`}
                           target="_blank"
@@ -786,7 +785,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
       </BottomSheet>
 
       {/* View More Details Modal */}
-      <Modal open={!!selectedSevak} onClose={() => { setSelectedSevak(null); setEditingId(null); setShowIdCard(false); }} maxWidth="max-w-md">
+      <Modal open={!!selectedSevak} onClose={() => { setSelectedSevak(null); setEditingId(null); setShowIdCard(false); }} maxWidth="max-w-md" origin={profileOrigin}>
         {selectedSevak && (() => {
           const editing = editingId === selectedSevak.id;
           const missing = getMissingProfileFields(selectedSevak);

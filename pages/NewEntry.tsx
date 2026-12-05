@@ -1,6 +1,7 @@
 import DateInputDMY from '../components/DateInputDMY';
 import React, { useState, useEffect, useRef } from 'react';
 import { dataService } from '../services/dataService';
+import { searchSevaks } from '../services/sevakSearch';
 import { UserProfile, UserRole, ViharEntry, AreaRoute, UpcomingVihar } from '../types';
 import { supabase } from '../services/supabase';
 import { Save, Loader2, MapPin, Search, X, Users, ChevronDown, Map, ChevronLeft, Clock, ImagePlus } from 'lucide-react';
@@ -362,10 +363,8 @@ const NewEntry: React.FC<NewEntryProps> = ({ currentUser, onSubmit, onCancel, en
     const assignedSevaks = formData[listType] || [];
     const filtered = searchValue.trim() === ''
       ? []
-      : orgSevaks.filter(s =>
-        s.full_name.toLowerCase().includes(searchValue.toLowerCase()) &&
-        !assignedSevaks.includes(s.username)
-      );
+      // name or alias ("vp10" finds "VP 10"); exact alias first. See services/sevakSearch.ts
+      : searchSevaks<UserProfile>(orgSevaks.filter(s => !assignedSevaks.includes(s.username)), searchValue);
 
     return (
       <div className="space-y-3 relative z-20">
@@ -387,7 +386,7 @@ const NewEntry: React.FC<NewEntryProps> = ({ currentUser, onSubmit, onCancel, en
               return (
                 <div key={username} className={`flex items-center gap-1.5 h-9 pl-1 pr-2 rounded-full text-[14px] font-medium ${badgeStyle}`}>
                   <Avatar name={s?.full_name || username} url={s?.avatar_url} size={22} className="text-[9px]" />
-                  <span>{s?.full_name}</span>
+                  <span>{s?.full_name}{s?.alias && <span className="num font-semibold text-ink-2"> · {s.alias}</span>}</span>
                   <button
                     type="button"
                     onClick={() => removeSevak(username, listType)}
@@ -428,6 +427,7 @@ const NewEntry: React.FC<NewEntryProps> = ({ currentUser, onSubmit, onCancel, en
                       <div className="flex items-center gap-3">
                         <Avatar name={s.full_name} url={s.avatar_url} size={32} className="text-xs" />
                         <span className="text-[15px] font-medium text-ink">{s.full_name}</span>
+                        {s.alias && <span className="num shrink-0 text-[12px] font-bold text-brand-700 bg-brand-50 ring-1 ring-inset ring-brand-100 h-6 px-2 inline-flex items-center rounded-full">{s.alias}</span>}
                       </div>
                       <div className="text-[12px] text-ink-2 bg-sunken px-2.5 py-0.5 rounded-full">
                         {s.gender || 'Unknown'}
