@@ -78,7 +78,8 @@ const rankSevaks = (b: Board, who: Who, metric: Metric, period: Period): RankedS
   const tie2 = (s: SevakRow) => (metric === 'age' ? (s[other] as number) : 0);
   return b.sevaks
     .map((s, idx) => ({ s, idx }))
-    .filter(({ s }) => (who === 'all' || s[1] === who) && (s[col] as number) > 0)
+    // every Sevak in a vSeva group is ranked, also with 0 Vihars in the period (they come last, by name)
+    .filter(({ s }) => who === 'all' || s[1] === who)
     .sort(({ s: x }, { s: y }) => val(y) - val(x) || tie1(y) - tie1(x) || tie2(y) - tie2(x) || x[0].localeCompare(y[0]))
     // Same rule as the app's "Rank in Org": Vihars, then km. Equal on both = the same rank (1, 1, 3), listed by name.
     .map(({ s, idx }, i, arr) => {
@@ -252,8 +253,8 @@ export const Leaderboard: React.FC = () => {
       </div>
       {metric === 'age' && (
         <p className="mt-3 max-w-[70ch] text-[0.85rem] text-[color:var(--ink-2)]">
-          <b className="font-semibold text-[color:var(--ink)]">Age ranking:</b> eldest Sevaks first, among everyone with a Vihar in this period
-          (age from the date of birth in the Sevak’s profile; without one, they follow by Vihars). Groups are ranked by Vihars.
+          <b className="font-semibold text-[color:var(--ink)]">Age ranking:</b> eldest Sevaks first (age from the date of birth in the Sevak’s profile; without one,
+          they follow by Vihars). Groups are ranked by Vihars.
         </p>
       )}
 

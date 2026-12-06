@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, MapPin, Pause, Play, RotateCcw, Route as RouteIcon, X } from 'lucide-react';
+import { ExternalLink, MapPin, Pause, Play, RotateCcw, Route as RouteIcon, Search, X } from 'lucide-react';
 import type { Map as MlMap, Marker as MlMarker } from 'maplibre-gl';
 import { useBoard, type Board } from './Leaderboard';
 import { useDirectory, type Directory, type RouteRow } from './RouteDirectory';
@@ -473,6 +473,46 @@ const IndiaMap: React.FC = () => {
   }, [touring]);
 
   const close = () => { setSel(null); setHot(null); setTouring(false); };
+
+  // A city: one group opens its card, several zoom to fit them all
+  const goCity = (c: City) => {
+    setTouring(false);
+    const map = mapRef.current, ml = mlRef.current;
+    if (c.groups.length === 1) { setSel(c.groups[0]); }
+    else if (map && ml) { setSel(null); const b = new ml.LngLatBounds(); c.groups.forEach((g) => b.extend([g.lng, g.lat])); map.fitBounds(b, { padding: 90, maxZoom: 11.5, duration: reduce ? 0 : 1100 }); }
+    boxRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+  };
+  const goGroup = (g: MapGroup) => {
+    setTouring(false); setHot(null); setSel(g); // selecting a group flies the map to it and opens its card
+    boxRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+  };
+
+  // Search: cities and groups whose name, town or city contains what was typed
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const [cur, setCur] = useState(0);
+  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9\u0900-\u0aff]+/g, ' ').trim();
+  const results = useMemo(() => {
+    const n = norm(q);
+    if (n.length < 2) return [];
+    const hit = (t: string) => norm(t).includes(n);
+    const starts = (t: string) => norm(t).startsWith(n);
+    const cityHits = cities
+      .filter((c) => c.groups.length > 1 && hit(c.name))
+      .sort((a, b) => Number(starts(b.name)) - Number(starts(a.name)) || b.groups.length - a.groups.length)
+      .map((c) => ({ kind: 'city' as const, key: `c${c.key}`, title: c.name, sub: `${c.groups.length} groups`, c }));
+    const groupHits = groups
+      .filter((g) => hit(g.name) || hit(g.place) || hit(g.city))
+      .sort((a, b) => Number(starts(b.name) || starts(b.city)) - Number(starts(a.name) || starts(a.city)) || b.allV - a.allV)
+      .map((g) => ({ kind: 'group' as const, key: `g${g.i}`, title: g.name, sub: g.place || g.city, g }));
+    return [...cityHits, ...groupHits].slice(0, 8);
+  }, [q, cities, groups]);
+  type Result = (typeof results)[number];
+  const pick = (r: Result | undefined) => {
+    if (!r) return;
+    if (r.kind === 'city') goCity(r.c); else goGroup(r.g);
+    setQ(r.title); setOpen(false);
+  };
   const listRoutes = selRoutes.slice(0, ROUTE_LIST_MAX);
   const mappedCount = selRoutes.filter(placed).length;
   const stats = [
@@ -483,6 +523,52 @@ const IndiaMap: React.FC = () => {
 
   return (
     <div>
+      {/* search a city or a group: picks fly the map there */}
+      <div className="vs-map-search" role="search">
+        <label htmlFor="vs-map-q" className="sr-only">Search a city or Vihar Seva group on the map</label>
+        <Search size={17} className="vs-map-search-ic" aria-hidden />
+        <input
+          id="vs-map-q"
+          type="search"
+          value={q}
+          placeholder="Search a city or group, e.g. Surat, Nimbahera"
+          autoComplete="off"
+          role="combobox"
+          aria-expanded={open && results.length > 0}
+          aria-controls="vs-map-q-list"
+          aria-activedescendant={open && results[cur] ? `vs-map-q-${results[cur].key}` : undefined}
+          onChange={(e) => { setQ(e.target.value); setOpen(true); setCur(0); }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setCur((i) => Math.min(i + 1, results.length - 1)); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setCur((i) => Math.max(i - 1, 0)); }
+            else if (e.key === 'Enter') { e.preventDefault(); pick(results[cur]); }
+            else if (e.key === 'Escape') { setOpen(false); }
+          }}
+        />
+        {q && <button type="button" className="vs-map-search-x" aria-label="Clear search" onClick={() => { setQ(''); setOpen(false); }}><X size={15} /></button>}
+        {open && norm(q).length >= 2 && (
+          <ul id="vs-map-q-list" role="listbox" className="vs-map-search-list">
+            {results.length ? results.map((r, n) => (
+              <li
+                key={r.key}
+                id={`vs-map-q-${r.key}`}
+                role="option"
+                aria-selected={n === cur}
+                className={n === cur ? 'is-cur' : ''}
+                onMouseEnter={() => setCur(n)}
+                onMouseDown={(e) => { e.preventDefault(); pick(r); }}
+              >
+                <MapPin size={15} className="shrink-0 text-[color:var(--saffron-deep)]" aria-hidden />
+                <span className="min-w-0 flex-1"><b className="block truncate">{r.title}</b><small className="block truncate">{r.sub}</small></span>
+                <em>{r.kind === 'city' ? 'City' : 'Group'}</em>
+              </li>
+            )) : <li className="vs-map-search-none">No vSeva group there yet. <a href="/contact#onboarding">Bring yours →</a></li>}
+          </ul>
+        )}
+      </div>
+
       <div className="vs-map relative overflow-hidden rounded-[28px] border border-[color:var(--line)] bg-[#f4f3ef]">
         <div ref={boxRef} className="vs-map-canvas h-[520px] w-full sm:h-[600px]" />
         {!ready && (
@@ -554,17 +640,7 @@ const IndiaMap: React.FC = () => {
       <ul className="mt-5 flex flex-wrap gap-2" aria-label="Vihar Seva groups by city">
         {[...cities].sort((a, b) => b.groups.length - a.groups.length).map((c) => (
           <li key={c.key}>
-            <button
-              type="button"
-              onClick={() => {
-                setTouring(false);
-                const map = mapRef.current, ml = mlRef.current;
-                if (c.groups.length === 1) { setSel(c.groups[0]); }
-                else if (map && ml) { setSel(null); const b = new ml.LngLatBounds(); c.groups.forEach((g) => b.extend([g.lng, g.lat])); map.fitBounds(b, { padding: 90, maxZoom: 11.5, duration: reduce ? 0 : 1100 }); }
-                boxRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
-              }}
-              className="vs-map-city"
-            >
+            <button type="button" onClick={() => goCity(c)} className="vs-map-city">
               {c.name} <span>{c.groups.length}</span>
             </button>
           </li>
