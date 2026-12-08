@@ -159,7 +159,7 @@ export const DeleteAccount: React.FC = () => {
       <Section title="How to request deletion">
         <p>You can ask for your account and personal data to be deleted at any time, in either of these ways:</p>
         <Bullets items={[
-          <><strong>Sevaks:</strong> ask your Captain to delete you from the <em>Add Sevaks</em> screen. This deletes your login and profile.</>,
+          <><strong>Sevaks:</strong> ask your Captain to delete you from the <em>Manage Sevaks</em> screen. This deletes your login and profile.</>,
           <><strong>Anyone (Sevaks, Captains, Directory contributors):</strong> send us a request by email or WhatsApp with your name, your username or login ID, and your group name. We will confirm it is you and complete the deletion within 30 days.</>,
         ]} />
         <a

@@ -59,6 +59,8 @@ const Layout: React.FC<LayoutProps> = ({
       { page: 'dashboard', icon: <BarChart2 size={21} />, label: t('nav.statistics') },
       { page: 'view-entries', icon: <Table2 size={21} />, label: t('nav.viewEntries') },
       { page: 'new-entry', icon: <FilePlus size={23} />, label: t('nav.newEntry') },
+      // Manage Sevaks: its own tab (4th), so the More (three dots) menu holds the rest
+      { page: 'add-sevak', icon: <UserPlus size={21} />, label: t('nav.sevaks') },
     ]
     : [
       // 'Home' shows the Dashboard/stats page (was wrongly wired to Profile & Settings —
@@ -72,7 +74,6 @@ const Layout: React.FC<LayoutProps> = ({
       { page: 'statistics', icon: <BarChart2 size={18} />, label: t('nav.groupAnalytics') },
       { page: 'pending-approvals', icon: <ClipboardCheck size={18} />, label: t('nav.pendingApprovals') },
       { page: 'manage-routes', icon: <Map size={18} />, label: t('nav.manageRoutes') },
-      { page: 'add-sevak', icon: <UserPlus size={18} />, label: t('nav.addSevaks') },
       { page: 'channel', icon: <MessageSquare size={18} />, label: t('nav.vchat') },
       { page: 'contacts', icon: <PhoneCall size={18} />, label: t('nav.contacts') },
       { page: 'reports', icon: <ShieldAlert size={18} />, label: t('nav.reports') },
@@ -293,10 +294,10 @@ const Layout: React.FC<LayoutProps> = ({
               <NavItem page="dashboard" icon={BarChart2} label={t('nav.dashboard')} />
               <NavItem page="statistics" icon={BarChart2} label={t('nav.groupAnalytics')} />
               <NavItem page="view-entries" icon={Table2} label={t('nav.viewEntries')} />
+              <NavItem page="add-sevak" icon={UserPlus} label={t('nav.addSevaks')} />
               <NavItem page="pending-approvals" icon={ClipboardCheck} label={t('nav.pendingApprovals')} />
               <NavItem page="manage-routes" icon={Map} label={t('nav.manageRoutes')} />
               <NavItem page="new-entry" icon={FilePlus} label={t('nav.newEntry')} />
-              <NavItem page="add-sevak" icon={UserPlus} label={t('nav.addSevaks')} />
               <NavItem page="channel" icon={MessageSquare} label={t('nav.vchat')} />
               <NavItem page="notifications" icon={Bell} label={t('nav.notifications')} />
               <NavItem page="contacts" icon={PhoneCall} label={t('nav.contacts')} />

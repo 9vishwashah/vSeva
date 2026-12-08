@@ -23,6 +23,7 @@ export interface UserProfile {
   mobile: string;
   gender?: string;
   date_of_birth?: string | null; // 'YYYY-MM-DD'; age is worked out from it (services/dateOfBirth.ts)
+  anniversary_date?: string | null; // 'YYYY-MM-DD', wedding anniversary (optional)
   blood_group?: string;
   emergency_number?: string;
   emergency_contact_name?: string | null; // whose number the Family Emergency Number is

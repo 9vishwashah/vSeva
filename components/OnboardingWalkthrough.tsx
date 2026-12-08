@@ -48,7 +48,7 @@ const CAPTAIN_STEPS: Step[] = [
   {
     icon: <UserPlus />, tone: 'tea',
     title: 'Add Your Sevaks First',
-    description: 'Go to the "Add Sevaks" tab to create accounts for each volunteer. After adding, tap the',
+    description: 'Go to the "Sevaks" tab to create accounts for each volunteer. After adding, tap the',
     highlight: 'WhatsApp button',
     tip: `This sends the sevak their login credentials directly on WhatsApp so they can log in to ${BRAND.name}.`,
   },

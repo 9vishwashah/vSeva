@@ -64,22 +64,24 @@ export const dataService = {
 
   async getProfile(userId: string): Promise<UserProfile | null> {
     return getCached(`profile:${userId}`, async () => {
-      const cols = 'id, organization_id, role, full_name, username, mobile, gender, date_of_birth, blood_group, emergency_number, emergency_contact_name, occupation, occupation_details, address, is_active, last_login_at, created_at, alias, vihar_scope, seva_preferences';
+      const cols = 'id, organization_id, role, full_name, username, mobile, gender, date_of_birth, anniversary_date, blood_group, emergency_number, emergency_contact_name, occupation, occupation_details, address, is_active, last_login_at, created_at, alias, vihar_scope, seva_preferences';
       let { data, error } = await supabase.from('profiles').select(cols).eq('id', userId).single();
       // date_of_birth needs scripts/date_of_birth_birthdays.sql run first; until then sign in without it
       if (error?.code === '42703') {
-        ({ data, error } = await supabase.from('profiles').select(cols.replace(', date_of_birth', '')).eq('id', userId).single());
+        ({ data, error } = await supabase.from('profiles').select(cols.replace(', date_of_birth, anniversary_date', '')).eq('id', userId).single());
       }
 
-      if (error) {
-        // No connection: throw, so the copy kept on this device is used instead (an app opened offline).
-        // A real "no such profile" answer from the server still returns null.
-        if (!navigator.onLine || (!error.code && /fetch|network|load failed/i.test(error.message || ''))) throw error;
-        console.error('Error fetching profile:', error);
-        return null;
+      if (error || !data) {
+        // Never cached: offline, or a refused read (e.g. while the login is refreshing, the database sees a
+        // signed-out request and returns no row). getCached then uses the copy kept on this device, if any;
+        // without one the caller gets null, as before.
+        throw error || new Error('Profile not found');
       }
       return data as UserProfile;
-    }, SLOW_TTL, { persist: true });
+    }, SLOW_TTL, { persist: true }).catch(err => {
+      console.error('Error fetching profile:', err);
+      return null;
+    });
   },
 
   // Fetched separately from getProfile (not on the login-critical path) since it
@@ -108,20 +110,14 @@ export const dataService = {
   // break login. Returns null (→ initials fallback) on any error.
   async getAvatarUrl(userId: string): Promise<string | null> {
     return getCached(`avatarUrl:${userId}`, async () => {
-      try {
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('avatar_url')
-          .eq('id', userId)
-          .single();
-        if (!error && data && typeof (data as any).avatar_url === 'string') {
-          return (data as any).avatar_url;
-        }
-      } catch {
-        // ignore — column/bucket likely doesn't exist yet
-      }
-      return null;
-    }, SLOW_TTL, { persist: true });
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('avatar_url')
+        .eq('id', userId)
+        .single();
+      if (error || !data) throw error || new Error('No profile row'); // a failed read is not "no photo": never cached
+      return typeof (data as any).avatar_url === 'string' ? (data as any).avatar_url : null;
+    }, SLOW_TTL, { persist: true }).catch(() => null);
   },
 
   async uploadAvatar(userId: string, file: File): Promise<string> {
@@ -171,7 +167,13 @@ export const dataService = {
   },
 
   async getOrganization(orgId: string): Promise<Organization | null> {
-    return getCached(`org:${orgId}`, async () => {
+    if (!orgId) return null;
+    // A read that fails (e.g. at app start while the login is still being refreshed, when the database sees a
+    // signed-out request and returns no row) must never be cached: it used to be saved on the device as "no
+    // group", and the change check then kept that copy, so the Profile and ID card showed the group's ID instead
+    // of its name. The fetch now throws on failure (getCached never caches a failure) and this returns null
+    // without saving it. The key has a version so copies saved by the old code are not read.
+    return getCached(`org:v2:${orgId}`, async () => {
       // vice_captain_mobile needs scripts/add_vice_captain_mobile.sql: until then read without it
       const { data, error } = await supabase
         .from('organizations')
@@ -197,12 +199,12 @@ export const dataService = {
         .eq('id', orgId)
         .single();
 
-      if (fallbackError) {
-        console.warn("Could not fetch org details:", fallbackError.message);
-        return null;
-      }
+      if (fallbackError || !fallbackData) throw new Error(`Could not fetch org details: ${fallbackError?.message || 'no row'}`);
       return fallbackData as Organization;
-    }, SLOW_TTL, { persist: true });
+    }, SLOW_TTL, { persist: true }).catch(err => {
+      console.warn(err?.message || err);
+      return null;
+    });
   },
 
   async updateOrgLeadership(updates: { captainName?: string; viceCaptainName?: string; viceCaptainMobile?: string; captainMobile?: string; groupName?: string; city?: string }): Promise<void> {
@@ -224,7 +226,7 @@ export const dataService = {
     return getCached(`orgSevaks:${orgId}`, async () => {
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, organization_id, role, full_name, username, mobile, gender, date_of_birth, blood_group, emergency_number, emergency_contact_name, occupation, occupation_details, address, is_active, last_login_at, created_at, avatar_url, alias, vihar_scope, seva_preferences')
+        .select('id, organization_id, role, full_name, username, mobile, gender, date_of_birth, anniversary_date, blood_group, emergency_number, emergency_contact_name, occupation, occupation_details, address, is_active, last_login_at, created_at, avatar_url, alias, vihar_scope, seva_preferences')
         .eq('organization_id', orgId)
         .eq('role', 'sevak')
         .eq('is_active', true);
@@ -343,28 +345,25 @@ export const dataService = {
   },
 
   async getSevakNameMap(orgId: string): Promise<Record<string, string>> {
-    return getCached(`sevakNameMap:${orgId}`, async () => {
-      try {
-        return await groupRead<Record<string, string>>('get_sevak_names', { p_org: orgId }, 'get-sevak-names', { orgId });
-      } catch (e) {
-        console.warn("Failed to fetch secure sevak name config via serverless");
-        return {};
-      }
-    }, SLOW_TTL, { persist: true });
+    // A failed read is never cached (an empty list was saved before; "v2" skips such copies)
+    return getCached(`sevakNameMap:v2:${orgId}`, () =>
+      groupRead<Record<string, string>>('get_sevak_names', { p_org: orgId }, 'get-sevak-names', { orgId }),
+    SLOW_TTL, { persist: true }).catch(() => {
+      console.warn("Failed to fetch secure sevak name config via serverless");
+      return {} as Record<string, string>;
+    });
   },
 
   // Username -> avatar_url, same shape/scope as getSevakNameMap. Kept separate
   // so callers of getSevakNameMap (which expect plain string values) are
   // never affected by adding this.
   async getSevakAvatarMap(orgId: string): Promise<Record<string, string>> {
-    return getCached(`sevakAvatarMap:${orgId}`, async () => {
-      try {
-        return await groupRead<Record<string, string>>('get_sevak_avatars', { p_org: orgId }, 'get-sevak-avatars', { orgId });
-      } catch (e) {
-        console.warn("Failed to fetch secure sevak avatar map via serverless");
-        return {};
-      }
-    }, SLOW_TTL, { persist: true });
+    return getCached(`sevakAvatarMap:v2:${orgId}`, () =>
+      groupRead<Record<string, string>>('get_sevak_avatars', { p_org: orgId }, 'get-sevak-avatars', { orgId }),
+    SLOW_TTL, { persist: true }).catch(() => {
+      console.warn("Failed to fetch secure sevak avatar map via serverless");
+      return {} as Record<string, string>;
+    });
   },
 
   async getOrgSevakContacts(orgId: string): Promise<Record<string, { full_name: string; mobile: string; avatar_url?: string | null; role?: string; is_active?: boolean }>> {
@@ -383,14 +382,12 @@ export const dataService = {
   // can still search/select org-mates by name; returns only username/full_name/
   // gender (never mobile/blood group/emergency contact/address).
   async getOrgRoster(orgId: string, includeInactive: boolean = false): Promise<Pick<UserProfile, 'username' | 'full_name' | 'gender' | 'avatar_url' | 'alias'>[]> {
-    return getCached(`orgRoster:${orgId}:${includeInactive}`, async () => {
-      try {
-        return await groupRead<any[]>('get_org_roster', { p_org: orgId, p_include_inactive: includeInactive }, 'get-org-roster', { orgId, includeInactive });
-      } catch (e) {
-        console.warn("Failed to fetch org roster via serverless");
-        return [];
-      }
-    }, SLOW_TTL, { persist: true });
+    return getCached(`orgRoster:v2:${orgId}:${includeInactive}`, () =>
+      groupRead<any[]>('get_org_roster', { p_org: orgId, p_include_inactive: includeInactive }, 'get-org-roster', { orgId, includeInactive }),
+    SLOW_TTL, { persist: true }).catch(() => {
+      console.warn("Failed to fetch org roster via serverless");
+      return [] as any[];
+    });
   },
 
   // Same data as getOrgRoster (username/full_name/gender), via a plain
@@ -519,7 +516,7 @@ export const dataService = {
     return true;
   },
 
-  async updateSevakDetails(userId: string, updates: { mobile?: string; dateOfBirth?: string; bloodGroup?: string; emergencyNumber?: string; emergencyContactName?: string; address?: string; gender?: string; occupation?: string; occupationDetails?: string; alias?: string; viharScope?: string; sevaPreferences?: string[] }) {
+  async updateSevakDetails(userId: string, updates: { mobile?: string; dateOfBirth?: string; anniversaryDate?: string | null; bloodGroup?: string; emergencyNumber?: string; emergencyContactName?: string; address?: string; gender?: string; occupation?: string; occupationDetails?: string; alias?: string; viharScope?: string; sevaPreferences?: string[] }) {
     const { data: { session } } = await supabase.auth.getSession();
 
     if (!session?.access_token) {
@@ -556,6 +553,12 @@ export const dataService = {
       p_vihar_scope: updates.viharScope !== undefined ? updates.viharScope : null,
       p_seva_preferences: updates.sevaPreferences !== undefined ? updates.sevaPreferences : null,
     });
+
+    // Anniversary: its own small call (scripts/anniversary_edit.sql); null clears it
+    if (!rpcError && updates.anniversaryDate !== undefined) {
+      const { error: annErr } = await supabase.rpc('set_sevak_anniversary_by_admin', { p_target_user_id: userId, p_anniversary: updates.anniversaryDate || null });
+      if (annErr) throw annErr;
+    }
 
     if (rpcError) {
       console.error("RPC Error:", rpcError);
@@ -599,7 +602,7 @@ export const dataService = {
     return true;
   },
 
-  async updateOwnProfile(updates: { dateOfBirth?: string | null; bloodGroup?: string; emergencyNumber?: string; emergencyContactName?: string; address?: string; occupation?: string; occupationDetails?: string; yearlyGoal?: number; viharScope?: string; sevaPreferences?: string[] }) {
+  async updateOwnProfile(updates: { dateOfBirth?: string | null; anniversaryDate?: string | null; bloodGroup?: string; emergencyNumber?: string; emergencyContactName?: string; address?: string; occupation?: string; occupationDetails?: string; yearlyGoal?: number; viharScope?: string; sevaPreferences?: string[] }) {
     const { data: { session } } = await supabase.auth.getSession();
     const selfId = session?.user?.id;
 
@@ -612,6 +615,18 @@ export const dataService = {
       if (dobError) {
         console.error('updateOwnProfile date_of_birth error:', dobError);
         throw dobError;
+      }
+    }
+
+    // Anniversary directly, like the date of birth; null clears it
+    if (updates.anniversaryDate !== undefined && selfId) {
+      const { error: annError } = await supabase
+        .from('profiles')
+        .update({ anniversary_date: updates.anniversaryDate || null })
+        .eq('id', selfId);
+      if (annError) {
+        console.error('updateOwnProfile anniversary_date error:', annError);
+        throw annError;
       }
     }
 
@@ -684,11 +699,14 @@ export const dataService = {
   // Short forms for long place names (e.g. "SP" for "SHREE PARSHWANATH ROAD"), one per place per group, so place
   // pickers can be searched by them. Returns { placeName: alias }; an empty map if none (or the table is missing).
   async getPlaceAliases(orgId: string): Promise<Record<string, string>> {
-    return getCached(`placeAliases:${orgId}`, async () => {
+    return getCached(`placeAliases:v2:${orgId}`, async () => {
       const { data, error } = await supabase.from('place_aliases').select('place_name, alias').eq('organization_id', orgId);
-      if (error) { console.warn('Could not load place aliases:', error.message); return {}; }
+      if (error) throw error; // never cached
       return Object.fromEntries((data || []).map((r: { place_name: string; alias: string }) => [r.place_name, r.alias]));
-    }, SLOW_TTL, { persist: true });
+    }, SLOW_TTL, { persist: true }).catch((err: any) => {
+      console.warn('Could not load place aliases:', err?.message || err);
+      return {} as Record<string, string>;
+    });
   },
 
   // Captain only (RLS). An empty alias removes it.
@@ -1201,12 +1219,12 @@ export const dataService = {
         org_id: orgId
       });
 
-      if (error) {
-        console.error("Error fetching total org sevaks:", error);
-        return null;
-      }
+      if (error) throw error; // never cached
       return data as number;
-    }, ACTIVE_TTL, { persist: true });
+    }, ACTIVE_TTL, { persist: true }).catch(err => {
+      console.error("Error fetching total org sevaks:", err);
+      return null;
+    });
   },
 
   async getTopSevaks(orgId: string, limit: number = 1000) {

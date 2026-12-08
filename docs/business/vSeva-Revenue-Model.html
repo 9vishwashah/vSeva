@@ -1,0 +1,311 @@
+<!doctype html><html><head><meta charset="utf-8"><title>vSeva Revenue Model</title><style>
+@font-face { font-family: Bri; src: url('file:///C:/Users/Admin/Desktop/VISHWA/vSeva/vSeva/public/vseva-site/fonts/BricolageGrotesque.woff2'); font-weight: 600 900; }
+@font-face { font-family: Geist; src: url('file:///C:/Users/Admin/Desktop/VISHWA/vSeva/vSeva/public/vseva-site/fonts/Geist.woff2'); font-weight: 100 900; }
+@font-face { font-family: GMono; src: url('file:///C:/Users/Admin/Desktop/VISHWA/vSeva/vSeva/public/vseva-site/fonts/GeistMono.woff2'); font-weight: 100 900; }
+@page { size: A4; margin: 16mm 15mm 16mm; }
+* { box-sizing: border-box; }
+body { font: 400 10.4pt/1.55 Geist, sans-serif; color: #1D1D1B; margin: 0; background: #fff; }
+h1, h2, h3 { font-family: Bri, sans-serif; letter-spacing: -0.02em; margin: 0; }
+h1 { font-size: 40pt; line-height: .98; font-weight: 800; }
+h2 { font-size: 20pt; font-weight: 800; margin: 0 0 8pt; }
+h3 { font-size: 12.5pt; font-weight: 800; margin: 14pt 0 5pt; }
+p { margin: 0 0 7pt; }
+em { color: #CF6409; font-style: normal; }
+.eyebrow { font: 600 8pt GMono, monospace; letter-spacing: .12em; text-transform: uppercase; color: #A44E07; margin-bottom: 6pt; }
+.page { page-break-after: always; }
+.page:last-child { page-break-after: auto; }
+.cover { background: #F2EEE7; margin: -16mm -15mm; padding: 26mm 18mm; height: 297mm; position: relative; }
+.cover .road { position: absolute; left: 0; right: 0; bottom: 0; height: 34mm; background: #1D1D1B; }
+.cover .road::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 3px dashed #EAC119; }
+.lead { font-size: 13pt; color: #57534B; max-width: 150mm; margin-top: 10pt; }
+.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8pt; margin: 12pt 0; }
+.kpi { border-radius: 14pt; padding: 11pt 13pt; background: #FBFAF7; box-shadow: inset 0 0 0 1px #DDD5C7; }
+.kpi b { display: block; font: 800 19pt/1.1 Bri; letter-spacing: -0.02em; }
+.kpi span { font-size: 8.6pt; color: #6F6A60; }
+.kpi.o { background: #E8730C; box-shadow: none; } .kpi.o span { color: #1D1D1B; }
+.kpi.t { background: #245E55; color: #fff; box-shadow: none; } .kpi.t span { color: #EAE4DA; }
+.kpi.m { background: #EAC119; box-shadow: none; } .kpi.m span { color: #1D1D1B; }
+.box { border-radius: 14pt; padding: 11pt 14pt; background: #FFF4EA; box-shadow: inset 0 0 0 1px #F8C49A; margin: 9pt 0; }
+.box.g { background: #EDF3EC; box-shadow: inset 0 0 0 1px #C7DCC4; }
+.box.r { background: #FDEBEC; box-shadow: inset 0 0 0 1px #F2C4C6; }
+.box h3 { margin-top: 0; }
+.t { width: 100%; border-collapse: collapse; font-size: 8.3pt; margin: 5pt 0 8pt; }
+.t th { background: #1D1D1B; color: #fff; font-weight: 600; text-align: right; padding: 4pt 6pt; }
+.t th:first-child { text-align: left; border-radius: 6pt 0 0 0; } .t th:last-child { border-radius: 0 6pt 0 0; }
+.t td { padding: 3pt 6pt; border-bottom: 1px solid #E9E3D8; text-align: right; vertical-align: top; }
+.t td:first-child { text-align: left; color: #1D1D1B; }
+.t td small { display: block; font-size: 7.2pt; color: #6F6A60; }
+.t td.txt { font-size: 7.6pt; }
+.t tr.sep td { background: #F2EEE7; font: 700 8pt GMono; letter-spacing: .08em; text-transform: uppercase; color: #A44E07; }
+.t tr.strong td { font-weight: 700; }
+.t tr.hl td { background: #FFF4EA; font-weight: 800; color: #A44E07; }
+.t.left td, .t.left th { text-align: left; }
+.num td { font-variant-numeric: tabular-nums; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
+.tier { border-radius: 14pt; padding: 11pt 12pt; background: #FBFAF7; box-shadow: inset 0 0 0 1px #DDD5C7; }
+.tier b { font: 800 13pt Bri; } .tier .p { font: 800 17pt Bri; margin: 4pt 0 2pt; } .tier small { color: #6F6A60; display: block; }
+.tiers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7pt; margin: 8pt 0; }
+.tier.pick { background: #FFF4EA; box-shadow: inset 0 0 0 2px #E8730C; }
+ul { margin: 0 0 8pt; padding-left: 14pt; } li { margin: 0 0 3pt; }
+.legend { font-size: 8pt; color: #57534B; } .legend i { display: inline-block; width: 9pt; height: 9pt; border-radius: 2pt; margin: 0 4pt -1pt 10pt; }
+.src { font-size: 7.6pt; color: #6F6A60; } .src a { color: #A44E07; text-decoration: none; }
+.foot { font-size: 7.5pt; color: #6F6A60; margin-top: 8pt; }
+</style></head><body>
+
+<section class="page cover">
+  <p class="eyebrow">vSeva · Business plan · 6 December 2026</p>
+  <h1>Revenue model,<br><em>costs</em> and profit.</h1>
+  <p class="lead">What it costs to run vSeva on Supabase, Netlify and the other services at every size from 10 to 1,000 Vihar Seva groups,
+  how to charge groups (per group or per Sevak), and the profit each month and each year.</p>
+  <div class="kpis" style="margin-top:22pt">
+    <div class="kpi"><b>₹3,617</b><span>platform cost per month today (on paid plans)</span></div>
+    <div class="kpi o"><b>14 groups</b><span>paying groups needed to cover all running costs</span></div>
+    <div class="kpi t"><b>₹2.12</b><span>cost per Sevak per month at 100 groups</span></div>
+    <div class="kpi m"><b>₹2.26 L</b><span>net profit per year at 100 groups</span></div>
+    <div class="kpi"><b>₹10.62 L</b><span>net profit per year at 500 groups</span></div>
+    <div class="kpi"><b>₹21.35 L</b><span>net profit per year at 1,000 groups</span></div>
+  </div>
+  <div class="box"><h3>Recommendation in one line</h3>
+  <p>Charge <b>per group in Sevak slabs</b>: free up to 10 Sevaks, then ₹299 / ₹599 / ₹999 a month by group size
+  (two months free when paid yearly), plus paid add-ons. It is as fair as per-Sevak billing, but a Captain knows the bill in advance
+  and it never changes when one Sevak is added.</p></div>
+  <p class="foot">All figures in Indian rupees at ₹88 per US dollar, before GST and income tax. Usage per Sevak is estimated from today's
+  database; check it against the Supabase and Netlify usage pages after a month on paid plans (section 3 lists every assumption).</p>
+  <div class="road"></div>
+</section>
+
+<section class="page">
+  <p class="eyebrow">1 · Where vSeva is today</p>
+  <h2>Today's numbers</h2>
+  <div class="kpis">
+    <div class="kpi"><b>45</b><span>vSeva groups (+2 SSG)</span></div>
+    <div class="kpi"><b>783</b><span>vSeva Sevaks (+126 SSG)</span></div>
+    <div class="kpi"><b>22</b><span>groups that have added Sevaks</span></div>
+    <div class="kpi"><b>814</b><span>Vihars recorded</span></div>
+    <div class="kpi"><b>24 MB</b><span>database size (Free plan limit 500 MB)</span></div>
+    <div class="kpi"><b>7 MB</b><span>files: photos, avatars, reports</span></div>
+  </div>
+  <h3>Sevaks per group (the 22 groups using vSeva)</h3>
+  <svg viewBox="0 0 700 150" width="100%" role="img" aria-label="Sevaks per group today"><rect x="12.0" y="12.0" width="26.9" height="120.0" rx="3" fill="#E8730C"/><text x="25.5" y="8.0" text-anchor="middle" font-size="9" fill="#57534B">136</text><rect x="42.9" y="58.8" width="26.9" height="73.2" rx="3" fill="#EAC119"/><text x="56.4" y="54.8" text-anchor="middle" font-size="9" fill="#57534B">83</text><rect x="73.8" y="64.9" width="26.9" height="67.1" rx="3" fill="#EAC119"/><text x="87.3" y="60.9" text-anchor="middle" font-size="9" fill="#57534B">76</text><rect x="104.7" y="71.1" width="26.9" height="60.9" rx="3" fill="#EAC119"/><text x="118.2" y="67.1" text-anchor="middle" font-size="9" fill="#57534B">69</text><rect x="135.6" y="72.0" width="26.9" height="60.0" rx="3" fill="#EAC119"/><text x="149.1" y="68.0" text-anchor="middle" font-size="9" fill="#57534B">68</text><rect x="166.5" y="72.0" width="26.9" height="60.0" rx="3" fill="#EAC119"/><text x="180.0" y="68.0" text-anchor="middle" font-size="9" fill="#57534B">68</text><rect x="197.5" y="86.1" width="26.9" height="45.9" rx="3" fill="#EAC119"/><text x="210.9" y="82.1" text-anchor="middle" font-size="9" fill="#57534B">52</text><rect x="228.4" y="100.2" width="26.9" height="31.8" rx="3" fill="#9ED6DF"/><text x="241.8" y="96.2" text-anchor="middle" font-size="9" fill="#57534B">36</text><rect x="259.3" y="102.0" width="26.9" height="30.0" rx="3" fill="#9ED6DF"/><text x="272.7" y="98.0" text-anchor="middle" font-size="9" fill="#57534B">34</text><rect x="290.2" y="104.6" width="26.9" height="27.4" rx="3" fill="#9ED6DF"/><text x="303.6" y="100.6" text-anchor="middle" font-size="9" fill="#57534B">31</text><rect x="321.1" y="104.6" width="26.9" height="27.4" rx="3" fill="#9ED6DF"/><text x="334.5" y="100.6" text-anchor="middle" font-size="9" fill="#57534B">31</text><rect x="352.0" y="109.1" width="26.9" height="22.9" rx="3" fill="#9ED6DF"/><text x="365.5" y="105.1" text-anchor="middle" font-size="9" fill="#57534B">26</text><rect x="382.9" y="116.1" width="26.9" height="15.9" rx="3" fill="#9ED6DF"/><text x="396.4" y="112.1" text-anchor="middle" font-size="9" fill="#57534B">18</text><rect x="413.8" y="119.6" width="26.9" height="12.4" rx="3" fill="#9ED6DF"/><text x="427.3" y="115.6" text-anchor="middle" font-size="9" fill="#57534B">14</text><rect x="444.7" y="120.5" width="26.9" height="11.5" rx="3" fill="#9ED6DF"/><text x="458.2" y="116.5" text-anchor="middle" font-size="9" fill="#57534B">13</text><rect x="475.6" y="124.1" width="26.9" height="7.9" rx="3" fill="#E9E3D8"/><text x="489.1" y="120.1" text-anchor="middle" font-size="9" fill="#57534B">9</text><rect x="506.5" y="125.8" width="26.9" height="6.2" rx="3" fill="#E9E3D8"/><text x="520.0" y="121.8" text-anchor="middle" font-size="9" fill="#57534B">7</text><rect x="537.5" y="127.6" width="26.9" height="4.4" rx="3" fill="#E9E3D8"/><text x="550.9" y="123.6" text-anchor="middle" font-size="9" fill="#57534B">5</text><rect x="568.4" y="129.4" width="26.9" height="2.6" rx="3" fill="#E9E3D8"/><text x="581.8" y="125.4" text-anchor="middle" font-size="9" fill="#57534B">3</text><rect x="599.3" y="130.2" width="26.9" height="1.8" rx="3" fill="#E9E3D8"/><text x="612.7" y="126.2" text-anchor="middle" font-size="9" fill="#57534B">2</text><rect x="630.2" y="131.1" width="26.9" height="0.9" rx="3" fill="#E9E3D8"/><text x="643.6" y="127.1" text-anchor="middle" font-size="9" fill="#57534B">1</text><rect x="661.1" y="131.1" width="26.9" height="0.9" rx="3" fill="#E9E3D8"/><text x="674.5" y="127.1" text-anchor="middle" font-size="9" fill="#57534B">1</text><line x1="10" x2="690" y1="132" y2="132" stroke="#57534B"/></svg>
+  <p class="legend"><i style="background:#E9E3D8"></i>1–10 <i style="background:#9ED6DF"></i>11–40 <i style="background:#EAC119"></i>41–100 <i style="background:#E8730C"></i>101+</p>
+  <p>Groups vary a lot: from 1 to 136 Sevaks. The median group that is using vSeva has about 31 Sevaks and the average is 35.7.
+  The other 23 groups have only their Captain account so far (just onboarded). The model assumes every new group ends up with the same mix:</p>
+  <table class="t num"><thead><tr><th>Size slab</th><th>Share of groups</th><th>Average Sevaks</th></tr></thead><tbody>
+  <tr><td>Seed (1-10)</td><td>32%</td><td>4</td></tr><tr><td>Group (11-40)</td><td>36%</td><td>25</td></tr><tr><td>Sangh (41-100)</td><td>27%</td><td>69</td></tr><tr><td>Mahasangh (101+)</td><td>5%</td><td>136</td></tr>
+  </tbody></table>
+  <div class="box r"><h3>Two risks to fix now, before charging anyone</h3>
+  <ul>
+    <li><b>Supabase is on the Free plan.</b> It has <b>no automatic backups</b>, a 5 GB monthly egress limit and a 1 GB file limit. One bad
+    migration or deletion cannot be undone. Move to <b>Pro ($25 / ₹2,200 a month)</b>: daily backups for 7 days, 250 GB egress, 8 GB database,
+    100,000 monthly users. This is the first cost in every table below.</li>
+    <li><b>OneSignal's free plan now stops mobile push above 1,000 monthly users</b> (from 1 Oct 2026 for existing accounts). vSeva's Android
+    app is close to that already. Either budget OneSignal Growth ($19 + $0.012 per user) or move Android push to Firebase Cloud Messaging,
+    which is free with no user limit. Web push stays free on OneSignal.</li>
+  </ul></div>
+</section>
+
+<section class="page">
+  <p class="eyebrow">2 · What the platforms charge</p>
+  <h2>Platform prices used</h2>
+  <table class="t left"><thead><tr><th>Service</th><th>Used for</th><th>Plan and price</th><th>What is included, and above it</th></tr></thead><tbody>
+  <tr><td><b>Supabase</b></td><td>Database, login, files, cron jobs</td><td>Pro: $25 / month (Free today)</td><td>100,000 monthly users, 8 GB database, 250 GB egress, 100 GB files, daily backups, $10 compute credit (Micro).
+  Above: $0.09 per GB egress, $0.125 per GB database, $0.00325 per user. Bigger compute: Small $15, Medium $60, Large $110 (minus the $10 credit).</td></tr>
+  <tr><td><b>Netlify</b></td><td>Web app, website, functions, Android live updates</td><td>Personal $9 (1,000 credits), Pro $20 (3,000 credits)</td><td>Credits: 15 per production deploy, 20 per GB bandwidth, 2 per 10,000 requests, 10 per GB-hour of functions.
+  Extra credits $10 per 1,500. Free plan (300 credits) is used up by ~20 deploys a month.</td></tr>
+  <tr><td><b>OneSignal</b></td><td>Push notifications</td><td>Free; Growth $19 + $0.012 / user</td><td>Free: web push unlimited, mobile push only under 1,000 monthly users. Alternative: Firebase Cloud Messaging, free.</td></tr>
+  <tr><td><b>Meta WhatsApp</b></td><td>Vihar reminders (built, not live)</td><td>Pay per message</td><td>Utility message in India about ₹0.12–0.15; marketing about ₹0.86. Model uses ₹0.13 per reminder.</td></tr>
+  <tr><td><b>Razorpay</b></td><td>Collecting payments</td><td>2% + 18% GST per payment</td><td>No setup or yearly fee. UPI, cards, net banking, UPI AutoPay for subscriptions.</td></tr>
+  <tr><td><b>Free services</b></td><td>Maps, places, live updates</td><td>₹0</td><td>OpenFreeMap tiles, OpenStreetMap place lookups, Capgo self-hosted live updates (served from Netlify).</td></tr>
+  <tr><td><b>Fixed</b></td><td>Domain, email, stores</td><td>~₹600 / month</td><td>vjas.in domain and small tools. Google Play $25 once (paid). Apple $99 a year only if a native iPhone app is made.</td></tr>
+  </tbody></table>
+  <p class="src">Prices checked 6 December 2026:
+  <a href="https://supabase.com/pricing">supabase.com/pricing</a>,
+  <a href="https://supabase.com/docs/guides/platform/billing-on-supabase">Supabase billing docs</a>,
+  <a href="https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/how-credits-work/">Netlify: how credits work</a>,
+  <a href="https://www.netlify.com/pricing/">netlify.com/pricing</a>,
+  <a href="https://documentation.onesignal.com/docs/billing-faq">OneSignal billing FAQ</a>,
+  <a href="https://developers.facebook.com/docs/whatsapp/pricing">Meta WhatsApp pricing</a>,
+  <a href="https://razorpay.com/pricing">razorpay.com/pricing</a>.
+  Netlify's Pro credits are listed as 3,000 or 5,000 in different places; the model uses 3,000 (the higher cost). WhatsApp INR rates differ
+  between resellers; confirm on Meta's India rate card.</p>
+
+  <h3>3 · Usage assumptions (per month)</h3>
+  <table class="t left"><tbody>
+  <tr><td>Sevaks who open the app in a month</td><td><b>65%</b> of all Sevaks (Supabase "monthly active users")</td></tr>
+  <tr><td>Monthly users on the Android app</td><td><b>50%</b> (the rest use the web app / iPhone web app)</td></tr>
+  <tr><td>Supabase egress per monthly user</td><td><b>10 MB</b> (app data with device caching, avatars, photos)</td></tr>
+  <tr><td>Database growth per Sevak per year</td><td><b>0.2 MB</b> (profile, Vihars, notifications)</td></tr>
+  <tr><td>Netlify per monthly user</td><td><b>8 MB</b> bandwidth and <b>200</b> requests (app shell, live updates, functions)</td></tr>
+  <tr><td>Netlify fixed</td><td><b>650</b> credits: 30 production deploys (vSeva + SSG) and ~10 GB of website traffic</td></tr>
+  <tr><td>WhatsApp reminders</td><td><b>1.2</b> messages per Sevak per month, only in groups that buy the add-on</td></tr>
+  </tbody></table>
+  <p>Today vSeva is still inside Supabase's free 5 GB egress with ~900 Sevaks, so real use is at or below these figures: the costs in this
+  report are on the safe side.</p>
+</section>
+
+<section class="page">
+  <p class="eyebrow">4 · Running costs by size</p>
+  <h2>Monthly platform cost from 10 to 1,000 groups</h2>
+  <p>Each column is a number of groups on vSeva with the usual size mix (35.7 Sevaks per group on average).</p>
+  <table class="t num"><thead><tr><th>Groups on vSeva</th><th>10</th><th>25</th><th>50</th><th>100</th><th>250</th><th>500</th><th>1000</th></tr></thead><tbody><tr><td>Sevaks</td><td>357</td><td>893</td><td>1,786</td><td>3,571</td><td>8,928</td><td>17,855</td><td>35,710</td></tr><tr><td>Monthly active users<small>65% of Sevaks</small></td><td>232</td><td>580</td><td>1,161</td><td>2,321</td><td>5,803</td><td>11,606</td><td>23,212</td></tr><tr><td>Android push users<small>50% of active</small></td><td>116</td><td>290</td><td>580</td><td>1,161</td><td>2,901</td><td>5,803</td><td>11,606</td></tr><tr><td>Supabase egress (GB)<small>250 GB included</small></td><td>2</td><td>6</td><td>12</td><td>23</td><td>58</td><td>116</td><td>232</td></tr><tr><td>Database after a year (GB)<small>8 GB included</small></td><td>0.10</td><td>0.20</td><td>0.38</td><td>0.74</td><td>1.81</td><td>3.60</td><td>7.17</td></tr><tr><td>Supabase compute</td><td class="txt">Micro (1 GB RAM)</td><td class="txt">Micro (1 GB RAM)</td><td class="txt">Micro (1 GB RAM)</td><td class="txt">Micro (1 GB RAM)</td><td class="txt">Small (2 GB)</td><td class="txt">Small (2 GB)</td><td class="txt">Medium (4 GB)</td></tr><tr><td>Netlify credits used</td><td>696</td><td>766</td><td>882</td><td>1,114</td><td>1,811</td><td>2,971</td><td>5,292</td></tr><tr><td>Netlify plan</td><td class="txt">Personal</td><td class="txt">Personal</td><td class="txt">Personal</td><td class="txt">Pro</td><td class="txt">Pro</td><td class="txt">Pro</td><td class="txt">Pro + 2 credit packs</td></tr><tr class="sep"><td colspan="8">Monthly cost</td></tr><tr><td>Supabase</td><td>₹2,200</td><td>₹2,200</td><td>₹2,200</td><td>₹2,200</td><td>₹2,640</td><td>₹2,640</td><td>₹6,600</td></tr><tr><td>Netlify</td><td>₹792</td><td>₹792</td><td>₹792</td><td>₹1,760</td><td>₹1,760</td><td>₹1,760</td><td>₹3,520</td></tr><tr><td>OneSignal (mobile push)<small>₹0 with Firebase</small></td><td>₹0</td><td>₹0</td><td>₹0</td><td>₹2,898</td><td>₹4,736</td><td>₹7,800</td><td>₹13,928</td></tr><tr><td>WhatsApp reminders<small>only groups on the add-on</small></td><td>₹11</td><td>₹28</td><td>₹57</td><td>₹114</td><td>₹284</td><td>₹568</td><td>₹1,136</td></tr><tr><td>Domain, email, tools</td><td>₹600</td><td>₹600</td><td>₹600</td><td>₹600</td><td>₹600</td><td>₹600</td><td>₹600</td></tr><tr><td><b>Platform total / month</b></td><td><b>₹3,603</b></td><td><b>₹3,620</b></td><td><b>₹3,649</b></td><td><b>₹7,571</b></td><td><b>₹10,020</b></td><td><b>₹13,368</b></td><td><b>₹25,784</b></td></tr><tr><td>Per Sevak / month</td><td>₹10.09</td><td>₹4.06</td><td>₹2.04</td><td>₹2.12</td><td>₹1.12</td><td>₹0.75</td><td>₹0.72</td></tr></tbody></table>
+  <div class="two">
+    <div class="box g"><h3>What this shows</h3>
+    <ul>
+      <li>Up to about <b>100 groups</b> the whole platform runs for roughly <b>₹7,571 a month</b>: the paid plans' included
+      usage covers it.</li>
+      <li>The cost per Sevak <b>falls</b> as vSeva grows, from ₹10.09 to ₹0.72 a month.</li>
+      <li>The biggest line at scale is <b>push notifications</b> (OneSignal), not the database. With Firebase it is ₹0.</li>
+    </ul></div>
+    <div class="box"><h3>When each plan changes</h3>
+    <ul>
+      <li><b>Supabase compute</b>: Micro to ~5,000 monthly users (~220 groups), Small to ~15,000, Medium to ~40,000.</li>
+      <li><b>Supabase egress</b> passes 250 GB at ~25,000 monthly users (~1,100 groups).</li>
+      <li><b>Netlify</b>: Personal is enough up to ~1,700 monthly users; then Pro and credit packs.</li>
+      <li><b>OneSignal</b>: paid from ~2,000 monthly users (1,000 on Android).</li>
+    </ul></div>
+  </div>
+</section>
+
+<section class="page">
+  <p class="eyebrow">5 · How to charge</p>
+  <h2>Per group, per Sevak, or slabs?</h2>
+  <p>The same groups, billed three ways:</p>
+  <table class="t num"><thead><tr><th>Monthly bill for a group of</th><th>6 Sevaks</th><th>25 Sevaks</th><th>69 Sevaks</th><th>136 Sevaks</th><th>250 Sevaks</th></tr></thead><tbody><tr><td>A. Flat ₹399 per group</td><td>₹399<small>₹66.5 per Sevak</small></td><td>₹399<small>₹16.0 per Sevak</small></td><td>₹399<small>₹5.8 per Sevak</small></td><td>₹399<small>₹2.9 per Sevak</small></td><td>₹399<small>₹1.6 per Sevak</small></td></tr><tr><td>B. ₹10 per Sevak (min ₹99)</td><td>₹99<small>₹16.5 per Sevak</small></td><td>₹250<small>₹10.0 per Sevak</small></td><td>₹690<small>₹10.0 per Sevak</small></td><td>₹1,360<small>₹10.0 per Sevak</small></td><td>₹2,500<small>₹10.0 per Sevak</small></td></tr><tr><td>C. Slabs (recommended)</td><td>₹0<small>₹0.0 per Sevak</small></td><td>₹299<small>₹12.0 per Sevak</small></td><td>₹599<small>₹8.7 per Sevak</small></td><td>₹999<small>₹7.3 per Sevak</small></td><td>₹1,199<small>₹4.8 per Sevak</small></td></tr></tbody></table>
+  <div class="two">
+    <div class="tier"><b>A. Flat per group</b><small>One price for every group.</small>
+    <p style="margin-top:6pt">Simple, but unfair: a 6-Sevak group pays the same as a 136-Sevak group (₹66 vs ₹2.9 per Sevak).
+    Small groups will not join; big groups get it almost free. Not recommended.</p></div>
+    <div class="tier"><b>B. Per Sevak</b><small>₹10 a Sevak a month, minimum ₹99.</small>
+    <p style="margin-top:6pt">Fairest on paper and earns the most from big groups. But the bill changes every time a Sevak is added or removed, Captains
+    may hold back adding Sevaks (the opposite of what vSeva needs), and every invoice needs a count.</p></div>
+  </div>
+  <h3>C. Slabs by group size (recommended)</h3>
+  <div class="tiers">
+    <div class="tier"><b>Seed</b><div class="p">Free</div><small>up to 10 Sevaks</small><small>All core features. Gets small groups started.</small></div>
+    <div class="tier pick"><b>Group</b><div class="p">₹299<small style="display:inline">/mo</small></div><small>11–40 Sevaks</small><small>₹2,990 a year</small></div>
+    <div class="tier pick"><b>Sangh</b><div class="p">₹599<small style="display:inline">/mo</small></div><small>41–100 Sevaks</small><small>₹5,990 a year</small></div>
+    <div class="tier pick"><b>Mahasangh</b><div class="p">₹999<small style="display:inline">/mo</small></div><small>101–200 Sevaks</small><small>₹9,990 a year; +₹4 per Sevak above 200</small></div>
+  </div>
+  <p><b>Why slabs:</b> they are per-Sevak billing in steps. Bigger groups pay more in total but less per Sevak (₹12 → ₹8.7 → ₹7.3), which feels
+  fair. The bill only changes when a group moves to the next slab, so Captains add every Sevak freely. The free Seed slab lets new groups try vSeva and
+  is where most growth will come from; the platform cost of a Seed group is about ₹8 a month.</p>
+  <h3>Yearly revenue of each model</h3>
+  <table class="t num"><thead><tr><th>Yearly revenue (after collection)</th><th>10</th><th>25</th><th>50</th><th>100</th><th>250</th><th>500</th><th>1000</th></tr></thead><tbody><tr><td>A. Flat per group</td><td>₹41,188</td><td>₹1.03 L</td><td>₹2.06 L</td><td>₹4.12 L</td><td>₹10.30 L</td><td>₹20.59 L</td><td>₹41.19 L</td></tr><tr><td>B. Per Sevak</td><td>₹39,074</td><td>₹97,686</td><td>₹1.95 L</td><td>₹3.91 L</td><td>₹9.77 L</td><td>₹19.54 L</td><td>₹39.07 L</td></tr><tr><td>C. Slabs</td><td>₹32,414</td><td>₹81,035</td><td>₹1.62 L</td><td>₹3.24 L</td><td>₹8.10 L</td><td>₹16.21 L</td><td>₹32.41 L</td></tr></tbody></table>
+  <p>Per Sevak earns the most, because it charges small and large groups fully. Slabs earn about 17% less than per-Sevak billing but bring in more groups
+  (the free slab) and are easier to sell to volunteer-run groups. The add-ons in section 8 close most of the gap.</p>
+</section>
+
+<section class="page">
+  <p class="eyebrow">6 · Profit</p>
+  <h2>Monthly and yearly profit (slab pricing)</h2>
+  <p>Assumes 85% of billable groups actually pay (others sponsored, waived or late), 60% pay yearly (two months free), and
+  30% of paying groups take the WhatsApp Reminders add-on at ₹149 a month.</p>
+  <div class="box g" style="margin:4pt 0 2pt"><p style="margin:0"><b>Break-even:</b> about <b>14 groups</b> in the usual mix cover every running cost. Above that, more than
+  60% of every rupee is profit, because the platforms cost very little per Sevak.</p></div>
+  <h3>Per month</h3>
+  <table class="t num"><thead><tr><th>Per month</th><th>10</th><th>25</th><th>50</th><th>100</th><th>250</th><th>500</th><th>1000</th></tr></thead><tbody><tr class=""><td>Paying groups</td><td>7</td><td>17</td><td>34</td><td>68</td><td>170</td><td>340</td><td>680</td></tr><tr class=""><td>Subscriptions</td><td>₹2,443</td><td>₹6,107</td><td>₹12,214</td><td>₹24,428</td><td>₹61,070</td><td>₹1,22,140</td><td>₹2,44,280</td></tr><tr class=""><td>WhatsApp add-on</td><td>₹258</td><td>₹646</td><td>₹1,292</td><td>₹2,584</td><td>₹6,459</td><td>₹12,918</td><td>₹25,837</td></tr><tr class="strong"><td><b>Revenue</b></td><td>₹2,701</td><td>₹6,753</td><td>₹13,506</td><td>₹27,012</td><td>₹67,529</td><td>₹1,35,058</td><td>₹2,70,116</td></tr><tr class=""><td>Platform costs</td><td>₹3,603</td><td>₹3,620</td><td>₹3,649</td><td>₹7,571</td><td>₹10,020</td><td>₹13,368</td><td>₹25,784</td></tr><tr class=""><td>Payment gateway (2.36%)</td><td>₹64</td><td>₹159</td><td>₹319</td><td>₹637</td><td>₹1,594</td><td>₹3,187</td><td>₹6,375</td></tr><tr class="strong"><td>Gross profit</td><td>-₹966</td><td>₹2,973</td><td>₹9,538</td><td>₹18,803</td><td>₹55,915</td><td>₹1,18,503</td><td>₹2,37,958</td></tr><tr class=""><td>Support staff</td><td>₹0</td><td>₹0</td><td>₹0</td><td>₹0</td><td>₹15,000</td><td>₹30,000</td><td>₹60,000</td></tr><tr class="hl"><td><b>Net profit (before tax)</b></td><td>-₹966</td><td>₹2,973</td><td>₹9,538</td><td>₹18,803</td><td>₹40,915</td><td>₹88,503</td><td>₹1,77,958</td></tr><tr class=""><td>Net profit with Firebase push</td><td>-₹966</td><td>₹2,973</td><td>₹9,538</td><td>₹21,701</td><td>₹45,651</td><td>₹96,303</td><td>₹1,91,885</td></tr><tr><td>Net margin</td><td>-36%</td><td>44%</td><td>71%</td><td>70%</td><td>61%</td><td>66%</td><td>66%</td></tr></tbody></table>
+  <h3>Per year</h3>
+  <table class="t num"><thead><tr><th>Per year</th><th>10</th><th>25</th><th>50</th><th>100</th><th>250</th><th>500</th><th>1000</th></tr></thead><tbody><tr class=""><td>Paying groups</td><td>7</td><td>17</td><td>34</td><td>68</td><td>170</td><td>340</td><td>680</td></tr><tr class=""><td>Subscriptions</td><td>₹29,314</td><td>₹73,284</td><td>₹1.47 L</td><td>₹2.93 L</td><td>₹7.33 L</td><td>₹14.66 L</td><td>₹29.31 L</td></tr><tr class=""><td>WhatsApp add-on</td><td>₹3,100</td><td>₹7,751</td><td>₹15,502</td><td>₹31,004</td><td>₹77,510</td><td>₹1.55 L</td><td>₹3.10 L</td></tr><tr class="strong"><td><b>Revenue</b></td><td>₹32,414</td><td>₹81,035</td><td>₹1.62 L</td><td>₹3.24 L</td><td>₹8.10 L</td><td>₹16.21 L</td><td>₹32.41 L</td></tr><tr class=""><td>Platform costs</td><td>₹43,240</td><td>₹43,445</td><td>₹43,786</td><td>₹90,855</td><td>₹1.20 L</td><td>₹1.60 L</td><td>₹3.09 L</td></tr><tr class=""><td>Payment gateway (2.36%)</td><td>₹765</td><td>₹1,912</td><td>₹3,825</td><td>₹7,650</td><td>₹19,124</td><td>₹38,248</td><td>₹76,497</td></tr><tr class="strong"><td>Gross profit</td><td>-₹11,591</td><td>₹35,678</td><td>₹1.14 L</td><td>₹2.26 L</td><td>₹6.71 L</td><td>₹14.22 L</td><td>₹28.55 L</td></tr><tr class=""><td>Support staff</td><td>₹0</td><td>₹0</td><td>₹0</td><td>₹0</td><td>₹1.80 L</td><td>₹3.60 L</td><td>₹7.20 L</td></tr><tr class="hl"><td><b>Net profit (before tax)</b></td><td>-₹11,591</td><td>₹35,678</td><td>₹1.14 L</td><td>₹2.26 L</td><td>₹4.91 L</td><td>₹10.62 L</td><td>₹21.35 L</td></tr><tr class=""><td>Net profit with Firebase push</td><td>-₹11,591</td><td>₹35,678</td><td>₹1.14 L</td><td>₹2.60 L</td><td>₹5.48 L</td><td>₹11.56 L</td><td>₹23.03 L</td></tr><tr><td>Net margin</td><td>-36%</td><td>44%</td><td>71%</td><td>70%</td><td>61%</td><td>66%</td><td>66%</td></tr></tbody></table>
+</section>
+
+<section class="page">
+  <p class="eyebrow">7 · Scalability</p>
+  <h2>How far vSeva can grow</h2>
+  <p>vSeva is a small, read-heavy app: a Sevak records a few Vihars a month and checks stats. That load is light for Postgres.</p>
+  <h3>Yearly revenue and costs as vSeva grows</h3>
+  <div style="margin-top:4pt"><svg viewBox="0 0 700 190" width="100%" role="img" aria-label="Yearly revenue and cost by number of groups"><line x1="10" x2="690" y1="20.0" y2="20.0" stroke="#DDD5C7" stroke-width="1"/><line x1="10" x2="690" y1="52.5" y2="52.5" stroke="#DDD5C7" stroke-width="1"/><line x1="10" x2="690" y1="85.0" y2="85.0" stroke="#DDD5C7" stroke-width="1"/><line x1="10" x2="690" y1="117.5" y2="117.5" stroke="#DDD5C7" stroke-width="1"/><line x1="10" x2="690" y1="150.0" y2="150.0" stroke="#DDD5C7" stroke-width="1"/><rect x="23.6" y="148.7" width="33.0" height="1.3" rx="3" fill="#E8730C"/><rect x="59.6" y="148.2" width="33.0" height="1.8" rx="3" fill="#245E55"/><text x="56.6" y="166" text-anchor="middle" font-size="11" font-weight="700" fill="#1D1D1B">10</text><text x="56.6" y="180" text-anchor="middle" font-size="9.5" fill="#6F6A60">₹32,414</text><rect x="120.7" y="146.8" width="33.0" height="3.2" rx="3" fill="#E8730C"/><rect x="156.8" y="148.2" width="33.0" height="1.8" rx="3" fill="#245E55"/><text x="153.8" y="166" text-anchor="middle" font-size="11" font-weight="700" fill="#1D1D1B">25</text><text x="153.8" y="180" text-anchor="middle" font-size="9.5" fill="#6F6A60">₹81,035</text><rect x="217.9" y="143.5" width="33.0" height="6.5" rx="3" fill="#E8730C"/><rect x="253.9" y="148.1" width="33.0" height="1.9" rx="3" fill="#245E55"/><text x="250.9" y="166" text-anchor="middle" font-size="11" font-weight="700" fill="#1D1D1B">50</text><text x="250.9" y="180" text-anchor="middle" font-size="9.5" fill="#6F6A60">₹1.62 L</text><rect x="315.0" y="137.0" width="33.0" height="13.0" rx="3" fill="#E8730C"/><rect x="351.1" y="146.0" width="33.0" height="4.0" rx="3" fill="#245E55"/><text x="348.1" y="166" text-anchor="middle" font-size="11" font-weight="700" fill="#1D1D1B">100</text><text x="348.1" y="180" text-anchor="middle" font-size="9.5" fill="#6F6A60">₹3.24 L</text><rect x="412.2" y="117.5" width="33.0" height="32.5" rx="3" fill="#E8730C"/><rect x="448.2" y="137.2" width="33.0" height="12.8" rx="3" fill="#245E55"/><text x="445.2" y="166" text-anchor="middle" font-size="11" font-weight="700" fill="#1D1D1B">250</text><text x="445.2" y="180" text-anchor="middle" font-size="9.5" fill="#6F6A60">₹8.10 L</text><rect x="509.3" y="85.0" width="33.0" height="65.0" rx="3" fill="#E8730C"/><rect x="545.3" y="127.6" width="33.0" height="22.4" rx="3" fill="#245E55"/><text x="542.3" y="166" text-anchor="middle" font-size="11" font-weight="700" fill="#1D1D1B">500</text><text x="542.3" y="180" text-anchor="middle" font-size="9.5" fill="#6F6A60">₹16.21 L</text><rect x="606.5" y="20.0" width="33.0" height="130.0" rx="3" fill="#E8730C"/><rect x="642.5" y="105.6" width="33.0" height="44.4" rx="3" fill="#245E55"/><text x="639.5" y="166" text-anchor="middle" font-size="11" font-weight="700" fill="#1D1D1B">1000</text><text x="639.5" y="180" text-anchor="middle" font-size="9.5" fill="#6F6A60">₹32.41 L</text></svg></div>
+  <p class="legend"><i style="background:#E8730C"></i>Yearly revenue <i style="background:#245E55"></i>Yearly costs (platforms, gateway, support) · number of groups below each pair</p>
+  <table class="t left"><thead><tr><th>Groups</th><th>Sevaks</th><th>What is needed</th></tr></thead><tbody>
+  <tr><td>Up to 200</td><td>~7,000</td><td>Supabase Pro on Micro compute, Netlify Personal or Pro. No code changes. Cost under ₹8,910 a month.</td></tr>
+  <tr><td>200–700</td><td>~25,000</td><td>Supabase Small compute ($15). Keep the read RPCs and device caching (already built). Move Android push to Firebase.</td></tr>
+  <tr><td>700–1,700</td><td>~60,000</td><td>Supabase Medium ($60), egress overage starts (~$0.09 per GB). Serve the public website files from a CDN cache. Add database indexes as tables grow.</td></tr>
+  <tr><td>1,700+</td><td>100,000+</td><td>Supabase Large; a read replica for the website and reports; MAU overage above 100,000 ($0.00325 each). Still under ₹1 per Sevak a month.</td></tr>
+  </tbody></table>
+  <div class="two">
+    <div class="box g"><h3>Already in place</h3><ul>
+      <li>One database for vSeva and SSG with brand separation (white-label ready).</li>
+      <li>Read RPCs and change versions: the app downloads only what changed.</li>
+      <li>Device caching and a slim service worker: repeat visits barely touch Netlify.</li>
+      <li>Website data published as static files (leaderboard, routes), not live queries.</li>
+      <li>Android live updates (Capgo, self-hosted): no store review for fixes.</li>
+    </ul></div>
+    <div class="box"><h3>Limits to watch</h3><ul>
+      <li><b>Push notifications</b>: OneSignal cost grows per user. Firebase removes it.</li>
+      <li><b>Netlify deploys</b>: each push deploys two sites (30 credits). Batch changes.</li>
+      <li><b>Database connections</b>: Micro allows ~60 direct; the pooler handles more.</li>
+      <li><b>Photos</b>: compress before upload (already done for avatars) so files stay small.</li>
+      <li><b>Support time</b>: the real limit at scale is people, not servers (section 6 budgets it).</li>
+    </ul></div>
+  </div>
+  <p><b>In short:</b> the current architecture can serve <b>1,000+ groups and 35,000+ Sevaks</b> with plan upgrades only, at a platform cost of about
+  ₹0.72 per Sevak a month (₹0.33 with Firebase push).</p>
+</section>
+
+<section class="page">
+  <p class="eyebrow">8 · More ways to earn</p>
+  <h2>Other payment methods and paid features</h2>
+  <div class="two">
+    <div>
+      <h3>How groups can pay</h3>
+      <ul>
+        <li><b>Yearly plan with two months free</b>: one payment a year suits groups that collect funds once a year (Paryushan, new Vihar Year in October).</li>
+        <li><b>UPI AutoPay (Razorpay Subscriptions)</b>: monthly mandate, no reminders needed.</li>
+        <li><b>Payment link or UPI QR on WhatsApp</b>: Super Admin sends a Razorpay link; the Captain pays from the chat.</li>
+        <li><b>Sangh / trust sponsorship</b>: a Sangh, trust or donor pays for one or more groups ("Sponsored by …" on the group's page). Fits the community well.</li>
+        <li><b>Donations</b>: the website's Support us page, with 80G receipts if routed through a registered trust.</li>
+        <li><b>Bank transfer with invoice</b> for trusts that need a GST invoice.</li>
+      </ul>
+      <h3>In the app, to make it work</h3>
+      <ul>
+        <li>A <b>Plan & billing</b> page for Captains: current slab, Sevak count, next bill, pay button, invoices.</li>
+        <li><b>Grace period</b> of 15 days, then read-only (data kept, adding Vihars paused). Never delete a group's data for non-payment.</li>
+        <li>Super Admin: plan per group, waive / sponsor switch, payment history (Razorpay webhook to a Netlify function).</li>
+        <li>Automatic slab change when a group passes 10, 40 or 100 Sevaks, with a heads-up to the Captain.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Paid add-ons</h3>
+      <table class="t left"><thead><tr><th>Add-on</th><th>Price idea</th></tr></thead><tbody>
+      <tr><td><b>WhatsApp Vihar reminders</b> (built)</td><td>₹149–₹249 / month</td></tr>
+      <tr><td><b>White-label app</b> like SSG: own name, logo, Play Store app</td><td>₹4,999+ / month or yearly licence + setup</td></tr>
+      <tr><td><b>Onboarding & data import</b> (Sevaks, routes from Excel)</td><td>₹999 one time</td></tr>
+      <tr><td><b>Printed Vihar Seva ID cards</b> (QR, PVC)</td><td>₹60–₹100 per card</td></tr>
+      <tr><td><b>Advanced reports</b>: year-end PDF book, Sangh summary</td><td>₹499 / year</td></tr>
+      <tr><td><b>Federation view</b>: one dashboard for a Sangh with many groups</td><td>₹1,999 / month</td></tr>
+      <tr><td><b>Featured listing</b> in the Jain Directory and map</td><td>₹199 / month</td></tr>
+      </tbody></table>
+      <div class="box"><h3>Keep free for Sevaks</h3>
+      <p style="margin:0">Never charge individual Sevaks: they are volunteers. The group or a sponsor pays; Sevaks always use vSeva free.
+      Seva cards, the leaderboard and the Vihar route directory stay free; they are vSeva's marketing.</p></div>
+    </div>
+  </div>
+  <h3>Upside not in the profit tables</h3>
+  <p>One white-label licence per 100 groups at ₹4,999 a month adds about ₹59,988 a year each; onboarding fees and ID cards add a few
+  thousand rupees per new group. These are left out of section 6 so the profit figures stay conservative.</p>
+</section>
+
+<section class="page">
+  <p class="eyebrow">9 · Next steps</p>
+  <h2>What to do, in order</h2>
+  <ol>
+    <li><b>Upgrade Supabase to Pro now</b> (₹2,200 a month) for daily backups, before any group pays.</li>
+    <li><b>Check real usage</b> after a month on the Supabase and Netlify usage pages, and update the assumptions at the top of
+    <code>docs/business/build_revenue_model.py</code>; the PDF rebuilds in seconds.</li>
+    <li><b>Move Android push to Firebase Cloud Messaging</b> before passing 1,000 Android users (keeps push free).</li>
+    <li><b>Announce pricing 60 days ahead</b>: existing groups stay free until the next Vihar Year (14 Oct 2027) as founding groups, or get the first year at half price.</li>
+    <li><b>Build Plan & billing</b>: slabs from the Sevak count, Razorpay Subscriptions + payment links, grace period, Super Admin waive/sponsor.</li>
+    <li><b>Register for GST</b> once yearly revenue nears ₹20 lakh (services threshold); prices in this report exclude GST.</li>
+    <li><b>Launch the WhatsApp Reminders add-on</b> (already built and tested) as the first paid feature.</li>
+  </ol>
+  <h3>Sensitivity: what if the assumptions are off?</h3>
+  <table class="t left"><thead><tr><th>Change</th><th>Effect at 100 groups (yearly net profit)</th></tr></thead><tbody>
+  <tr><td>Base case</td><td>₹2.26 L</td></tr>
+  <tr><td>Only half the billable groups pay</td><td>₹95,316</td></tr>
+  <tr><td>Usage per Sevak is 3× the estimate</td><td>₹2.26 L (no change: still inside the plans’ included usage); at 1,000 groups ₹20.28 L instead of ₹21.35 L</td></tr>
+  <tr><td>Firebase push instead of OneSignal</td><td>₹2.60 L</td></tr>
+  <tr><td>No WhatsApp add-on sales</td><td>₹1.95 L</td></tr>
+  </tbody></table>
+  <p class="foot">Prepared for VJAS / vSeva. Model, assumptions and sources: docs/business/build_revenue_model.py. Not tax or legal advice; confirm GST
+  and invoicing with a chartered accountant.</p>
+</section>
+</body></html>

@@ -39,7 +39,18 @@ const fieldLabelClass = "text-[11px] font-bold text-ink-2 uppercase tracking-wid
 const fieldInputClass = "w-full py-2.5 px-3.5 rounded-xl bg-sunken/60 border-none outline-none focus:ring-2 focus:ring-brand font-semibold text-ink text-sm";
 
 const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onProfileUpdated, onLogout, onOpenSos, onOpenAbout }) => {
-    const orgName = orgDetails?.name || user.organization_id;
+    // The group's name. If the group's details have not loaded (slow network, or a read the database refused),
+    // ask the public profile lookup, which always returns the group name; never show the group's internal ID.
+    const [fallbackOrg, setFallbackOrg] = useState<{ name: string; city?: string | null } | null>(null);
+    useEffect(() => {
+        if (orgDetails?.name || !user.username) return;
+        let alive = true;
+        dataService.getPublicProfile(user.username)
+            .then((p: any) => { if (alive && p?.org_name) setFallbackOrg({ name: p.org_name, city: p.org_city }); })
+            .catch(() => undefined);
+        return () => { alive = false; };
+    }, [orgDetails?.name, user.username]);
+    const orgName = orgDetails?.name || fallbackOrg?.name || '';
     // A Sevak sees who their Captain is (read-only).
     const [myCaptain, setMyCaptain] = useState('');
     useEffect(() => {
@@ -97,6 +108,7 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
     // editable for every role, not just sevaks.
     const [editForm, setEditForm] = useState({
         date_of_birth: user.date_of_birth || '',
+        anniversary_date: user.anniversary_date || '',
         blood_group: user.blood_group || '',
         emergency_number: user.emergency_number || '',
         emergency_contact_name: user.emergency_contact_name || '',
@@ -110,6 +122,7 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
     useEffect(() => {
         setEditForm({
             date_of_birth: user.date_of_birth || '',
+            anniversary_date: user.anniversary_date || '',
             blood_group: user.blood_group || '',
             emergency_number: user.emergency_number || '',
             emergency_contact_name: user.emergency_contact_name || '',
@@ -160,11 +173,16 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
             showToast('Please pick a valid date of birth', 'error');
             return;
         }
+        if (editForm.anniversary_date && !isValidDob(editForm.anniversary_date)) {
+            showToast('Please pick a valid anniversary date', 'error');
+            return;
+        }
         setIsSaving(true);
         try {
             await dataService.updateOwnProfile({
                 // only sent when changed; picking a complete date sets it, clearing it removes it
                 ...(editForm.date_of_birth !== (user.date_of_birth || '') ? { dateOfBirth: editForm.date_of_birth || null } : {}),
+                ...(editForm.anniversary_date !== (user.anniversary_date || '') ? { anniversaryDate: editForm.anniversary_date || null } : {}),
                 bloodGroup: editForm.blood_group,
                 emergencyNumber: editForm.emergency_number,
                 // the name belongs to the number: clearing the number clears the name too
@@ -186,6 +204,7 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
     // Save stays grey until something actually differs from what is stored.
     const hasChanges = user.role === UserRole.SEVAK
         ? (editForm.date_of_birth !== (user.date_of_birth || '')
+            || editForm.anniversary_date !== (user.anniversary_date || '')
             || editForm.blood_group !== (user.blood_group || '')
             || editForm.emergency_number !== (user.emergency_number || '')
             || editForm.emergency_contact_name.trim() !== (user.emergency_contact_name || '')
@@ -559,6 +578,12 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
                             <DateOfBirthField value={editForm.date_of_birth} onChange={v => setEditForm({ ...editForm, date_of_birth: v })} className={fieldInputClass} />
                         </div>
 
+                        {/* Wedding anniversary (optional) */}
+                        <div>
+                            <label className={fieldLabelClass}>Anniversary</label>
+                            <DateOfBirthField kind="anniversary" value={editForm.anniversary_date} onChange={v => setEditForm({ ...editForm, anniversary_date: v })} className={fieldInputClass} />
+                        </div>
+
                         {/* Family Emergency Number + whose number it is */}
                         <div>
                             <label className={fieldLabelClass}>Family Emergency Contact Name</label>
@@ -642,7 +667,7 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
                         {/* Organization — read-only */}
                         <div>
                             <label className={fieldLabelClass}>Vihar Seva Group</label>
-                            <p className="m-0 py-2.5 px-3.5 rounded-xl bg-sunken/60 font-semibold text-ink text-sm truncate">{orgName}</p>
+                            <p className="m-0 py-2.5 px-3.5 rounded-xl bg-sunken/60 font-semibold text-ink text-sm truncate">{orgName || '—'}</p>
                         </div>
 
                         {/* Captain — read-only */}
@@ -744,7 +769,7 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
                     </div>
                     <div>
                         <p className="font-bold text-ink text-sm">Vihar Seva ID Card</p>
-                        <p className="text-xs text-ink-2 mt-0.5">View and print your ID card with QR code</p>
+                        <p className="text-xs text-ink-2 mt-0.5">Your ID card with QR code: pick a theme, save, share or print</p>
                     </div>
                 </div>
                 <button
@@ -892,10 +917,7 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
                         </button>
                     </div>
                     <div className="flex flex-col items-center justify-center min-h-[50vh]">
-                        <IDCardBadge user={user} orgName={orgName} />
-                        <p className="text-sm text-ink-2 mt-8 text-center max-w-sm print:hidden">
-                            Print this badge on an ID card printer or standard A4 paper and cut it out. Scanning the QR code will open your verified profile.
-                        </p>
+                        <IDCardBadge user={user} orgName={orgName} orgCity={orgDetails?.city || orgDetails?.town || fallbackOrg?.city || null} />
                     </div>
                 </div>
             )}

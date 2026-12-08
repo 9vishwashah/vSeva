@@ -1,126 +1,175 @@
-import React, { useRef, useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
-import { UserProfile } from '../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Download, Loader2, Printer, Share2 } from 'lucide-react';
+import { UserProfile, UserRole } from '../types';
 import { BRAND } from '@brand';
-import { saveImage } from '../services/shareImage';
-import { Download, Printer } from 'lucide-react';
+import { saveImage, shareImage, canShareFiles } from '../services/shareImage';
+import { ID_THEMES, ID_W, ID_H, IdThemeId, IdCardAssets, idCardBlob, loadIdCardAssets, renderIdCard, themeById } from '../services/idCard';
 
 interface IDCardBadgeProps {
   user: UserProfile;
   orgName: string;
+  orgCity?: string | null;
 }
 
-const IDCardBadge: React.FC<IDCardBadgeProps> = ({ user, orgName }) => {
-  const baseUrl = window.location.origin.includes('localhost') || window.location.origin.includes('127.0.0.1') 
-    ? (BRAND.siteUrl || window.location.origin)
-    : window.location.origin;
-  const publicUrl = `${baseUrl}/verify/${encodeURIComponent(user.username)}`;
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [downloading, setDownloading] = useState(false);
+// The Vihar Seva ID card: drawn on a canvas (services/idCard.ts), so the picture on screen is exactly the saved PNG
+// and the printout. Five themes; the choice is remembered on this device.
+const THEME_KEY = 'idCardTheme';
 
-  const handlePrint = () => {
-    window.print();
+// Where the QR leads: the public verification page on the brand's website. Inside the Android app the page's own
+// address is the app's internal https://localhost, and in local testing it is localhost: use the website then.
+const verifyUrl = (username: string) => {
+  const origin = window.location.origin;
+  const native = !!(globalThis as any).Capacitor?.isNativePlatform?.();
+  const base = native || /\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ? (BRAND.siteUrl || origin) : origin;
+  return `${base.replace(/\/+$/, '')}/verify/${encodeURIComponent(username)}`;
+};
+
+const IDCardBadge: React.FC<IDCardBadgeProps> = ({ user, orgName, orgCity }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [theme, setTheme] = useState<IdThemeId>(() => {
+    try { return themeById(localStorage.getItem(THEME_KEY)).id; } catch { return 'saffron'; }
+  });
+  const [assets, setAssets] = useState<IdCardAssets | null>(null);
+  const [busy, setBusy] = useState<'save' | 'share' | null>(null);
+  const url = useMemo(() => verifyUrl(user.username), [user.username]);
+
+  useEffect(() => {
+    let alive = true;
+    loadIdCardAssets(BRAND.logo, user.avatar_url, url).then(a => { if (alive) setAssets(a); });
+    return () => { alive = false; };
+  }, [user.avatar_url, url]);
+
+  const data = useMemo(() => ({
+    fullName: user.full_name || 'Sevak',
+    role: (user.role === UserRole.ORG_ADMIN ? 'Captain' : 'Sevak') as 'Sevak' | 'Captain',
+    gender: user.gender || null,
+    bloodGroup: user.blood_group || null,
+    groupName: orgName && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(orgName) ? orgName : BRAND.name, // never the group's internal ID
+    city: orgCity || null,
+    idText: user.username,
+    verifyUrl: url,
+    host: BRAND.host || window.location.host,
+    brandName: BRAND.name,
+  }), [user, orgName, orgCity, url]);
+
+  useEffect(() => {
+    if (assets && canvasRef.current) renderIdCard(canvasRef.current, data, assets, themeById(theme));
+  }, [assets, data, theme]);
+
+  const pick = (id: IdThemeId) => {
+    setTheme(id);
+    try { localStorage.setItem(THEME_KEY, id); } catch { /* optional */ }
   };
 
-  const handleDownloadPNG = async () => {
-    if (!cardRef.current) return;
-    try {
-      setDownloading(true);
-      // html2canvas (~200KB) is only needed for this on-demand download — load
-      // it when actually used instead of bundling it with every profile visit.
-      const { default: html2canvas } = await import('html2canvas');
-      await new Promise(r => setTimeout(r, 100));
+  const fileName = () => `${BRAND.shortName}_ID_${(user.full_name || 'Sevak').trim().replace(/\s+/g, '_')}.png`;
 
-      const canvas = await html2canvas(cardRef.current, {
-        scale: 3,
-        useCORS: true,
-        backgroundColor: null
-      });
-      
-      const blob = await new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Could not create the image'))), 'image/png'));
-      // Gallery in the Android app (a plain link download does nothing inside the app), download in browsers.
-      await saveImage(blob, `${BRAND.shortName}_ID_${user.full_name.replace(/\s+/g, '_')}_${Date.now()}.png`);
+  const save = async () => {
+    if (!canvasRef.current || !assets) return;
+    setBusy('save');
+    try {
+      await saveImage(await idCardBlob(canvasRef.current), fileName());
     } catch (err) {
-      console.error("Failed to download image", err);
+      console.error('Could not save the ID card', err);
     } finally {
-      setDownloading(false);
+      setBusy(null);
     }
   };
 
-  return (
-    <div className="flex flex-col items-center gap-4">
-      {/* Fixed size equivalent to CR80 ID Card scaled up for screen */}
-      <div 
-        ref={cardRef}
-        className="print-card bg-white rounded-[16px] shadow-[0_8px_30px_rgb(0,0,0,0.12)] relative flex flex-col items-center shrink-0 border-4 border-black overflow-hidden"
-        style={{ width: '280px', height: '460px' }}
-      >
-        {/* Banner: just the brand logo, centred and overlapping (the partner logo was removed from the card) */}
-        <div className="w-full bg-gradient-to-br from-saffron-400 to-saffron-600 h-28 flex flex-col justify-start items-start relative shrink-0 p-4 shadow-inner border-b-2 border-black">
-            {/* Center overlapping vSeva logo */}
-            <div className="absolute -bottom-10 left-1/2 transform -translate-x-1/2 w-20 h-20 bg-white rounded-full p-2 shadow-lg border-[3px] border-black flex items-center justify-center">
-                <img src={BRAND.logo} alt={BRAND.name} className="w-full h-full object-contain drop-shadow-sm" />
-            </div>
-        </div>
-        
-        <div className="mt-12 flex flex-col items-center w-full px-5 text-center shrink-0">
-            <h2 className="text-2xl font-black text-gray-900 leading-tight tracking-tight">{user.full_name}</h2>
-            <div className="flex gap-2 items-center mt-2">
-              <p className="text-[12px] font-black tracking-widest text-saffron-600 uppercase bg-saffron-50 px-3 py-0.5 rounded-full border border-black shadow-sm">{user.role}</p>
-              {user.gender && (
-                <p className={`text-[12px] font-black tracking-widest uppercase px-3 py-0.5 rounded-full border border-black shadow-sm ${user.gender === 'Female' ? 'text-pink-600 bg-pink-50' : 'text-blue-600 bg-blue-50'}`}>
-                  {user.gender}
-                </p>
-              )}
-            </div>
-            <p className="text-sm text-gray-700 font-bold leading-snug mt-3 flex-wrap break-words w-full">{orgName}</p>
-        </div>
+  const share = async () => {
+    if (!canvasRef.current || !assets) return;
+    setBusy('share');
+    try {
+      await shareImage(await idCardBlob(canvasRef.current), fileName(), { title: `${BRAND.name} ID card`, text: `My ${BRAND.name} Vihar Seva ID card. Verify: ${url}` });
+    } catch (err) {
+      console.error('Could not share the ID card', err);
+    } finally {
+      setBusy(null);
+    }
+  };
 
-        <div className="flex flex-col flex-1 w-full justify-center items-center mt-2 mb-4 space-y-3">
-            <div className="bg-white p-2.5 rounded-xl border-[3px] border-black shadow-sm transform hover:scale-105 transition-transform">
-              <QRCodeSVG value={publicUrl} size={130} level="M" />
-            </div>
-            <p className="text-[10px] text-gray-600 font-black tracking-widest uppercase">Scan to Verify</p>
-        </div>
-        
-        {/* Bottom edge color bar */}
-        <div className="h-2.5 w-full bg-black mt-auto"></div>
+  // Print: the card's PNG alone on the page, at real ID-card size (54 x 85.6 mm)
+  const print = async () => {
+    if (!canvasRef.current) return;
+    const src = canvasRef.current.toDataURL('image/png');
+    const w = window.open('', '_blank');
+    if (!w) return;
+    w.document.write(`<!doctype html><title>${BRAND.shortName} ID card</title><style>@page{size:A4;margin:15mm}body{margin:0}img{width:53.98mm;height:85.6mm;border-radius:3mm}</style><img src="${src}" onload="setTimeout(()=>{print();},150)">`);
+    w.document.close();
+  };
+
+  return (
+    <div className="flex w-full flex-col items-center gap-5">
+      {/* the card, shown at phone size; the canvas itself is 1080 x 1712 */}
+      <div className="relative w-[min(300px,78vw)]" style={{ aspectRatio: `${ID_W} / ${ID_H}` }}>
+        <canvas
+          ref={canvasRef}
+          width={ID_W}
+          height={ID_H}
+          aria-label={`${BRAND.name} ID card for ${user.full_name}`}
+          role="img"
+          className={`h-full w-full rounded-[18px] shadow-[0_24px_60px_-24px_rgba(29,29,27,0.45)] transition-opacity ${assets ? 'opacity-100' : 'opacity-0'}`}
+        />
+        {!assets && (
+          <div className="absolute inset-0 flex items-center justify-center rounded-[18px] bg-sunken/60">
+            <Loader2 className="animate-spin text-ink-3" size={28} />
+          </div>
+        )}
       </div>
-      
-      <div className="flex gap-3 print:hidden mt-2">
-        <button 
-            onClick={handleDownloadPNG}
-            disabled={downloading}
-            className="flex items-center gap-2 px-6 py-3 bg-saffron-600 hover:bg-saffron-700 text-white rounded-xl shadow-[0_4px_14px_rgba(234,88,12,0.39)] font-bold text-sm transition-all disabled:opacity-70 active:scale-95"
+
+      {/* theme picker */}
+      <div className="w-full max-w-sm">
+        <p className="mb-2 text-center text-[12px] font-semibold uppercase tracking-[0.12em] text-ink-3">Card theme</p>
+        <div role="radiogroup" aria-label="ID card theme" className="flex flex-wrap justify-center gap-2">
+          {ID_THEMES.map(t => (
+            <button
+              key={t.id}
+              type="button"
+              role="radio"
+              aria-checked={theme === t.id}
+              onClick={() => pick(t.id)}
+              className={`inline-flex h-10 items-center gap-2 rounded-full pl-1.5 pr-3.5 text-[13px] font-semibold transition ${theme === t.id ? 'bg-ink text-white' : 'bg-surface text-ink ring-1 ring-inset ring-line hover:bg-sunken/60'}`}
+            >
+              <span className="relative flex h-7 w-7 items-center justify-center overflow-hidden rounded-full ring-1 ring-black/10" style={{ background: `linear-gradient(135deg, ${t.swatch[0]} 50%, ${t.swatch[1]} 50%)` }}>
+                {theme === t.id && <Check size={14} className="text-white drop-shadow" strokeWidth={3} />}
+              </span>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* actions */}
+      <div className="flex w-full max-w-sm flex-wrap justify-center gap-2 print:hidden">
+        <button
+          type="button"
+          onClick={save}
+          disabled={!assets || !!busy}
+          className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-brand px-5 text-[15px] font-bold text-ink hover:bg-brand-600 active:scale-[0.98] disabled:opacity-60"
         >
-            <Download size={20} /> {downloading ? 'Saving Image...' : 'Download PNG'}
+          {busy === 'save' ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />} Save image
+        </button>
+        {canShareFiles() && (
+          <button
+            type="button"
+            onClick={share}
+            disabled={!assets || !!busy}
+            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-bold text-white hover:bg-ink/90 active:scale-[0.98] disabled:opacity-60"
+          >
+            {busy === 'share' ? <Loader2 size={18} className="animate-spin" /> : <Share2 size={18} />} Share
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={print}
+          disabled={!assets}
+          className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-surface px-5 text-[15px] font-bold text-ink ring-1 ring-inset ring-line hover:bg-sunken/60 disabled:opacity-60"
+        >
+          <Printer size={18} /> Print
         </button>
       </div>
-
-      <style>{`
-        @media print {
-          body * {
-            visibility: hidden;
-          }
-          .print-card, .print-card * {
-            visibility: visible;
-          }
-          .print-card {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 53.98mm !important;
-            height: 85.6mm !important;
-            border: none !important;
-            box-shadow: none !important;
-            margin: 0 !important;
-            border-radius: 8px !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-        }
-      `}</style>
+      <p className="max-w-sm text-center text-[12px] text-ink-3">
+        Anyone who scans the QR sees your verified profile: name, group, blood group and emergency contact.
+      </p>
     </div>
   );
 };

@@ -5,15 +5,20 @@ import { MessageCircle, Download, Trash2, Pencil } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { isNative, shareToApp, saveImage, shareImage } from '../services/shareImage';
 import Avatar from './Avatar';
+import { viharUpdateText } from '../services/viharShareText';
 
 interface EntryCardProps {
     entry: ViharEntry;
+    viharNo?: number; // "Vihar No." in the WhatsApp text (its place in the Vihar Year)
     getSevakInfo: (username: string) => { name: string; blood?: string; avatar_url?: string };
     onDelete?: (id: number) => void;
     onEdit?: (entry: ViharEntry) => void;
 }
 
-const EntryCard: React.FC<EntryCardProps> = ({ entry, getSevakInfo, onDelete, onEdit }) => {
+// A 1 x 1 transparent PNG: stands in for a Sevak photo that cannot be loaded, so one bad photo never stops the image.
+const BLANK_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+const EntryCard: React.FC<EntryCardProps> = ({ entry, viharNo, getSevakInfo, onDelete, onEdit }) => {
     const cardRef = useRef<HTMLDivElement>(null);
     // which action is preparing the image ('share' | 'save'); while set, the card is laid out for capture
     const [busy, setBusy] = useState<'share' | 'save' | null>(null);
@@ -52,16 +57,43 @@ const EntryCard: React.FC<EntryCardProps> = ({ entry, getSevakInfo, onDelete, on
         const previous = hidden.map(el => el.style.display);
         hidden.forEach(el => { el.style.display = 'none'; });
         try {
-            const blob = await toBlob(cardRef.current, { pixelRatio: 3, backgroundColor: '#ffffff' });
-            if (!blob) throw new Error('Could not create the image');
-            return blob;
+            const el = cardRef.current;
+            // Android WebViews refuse very large canvases: a long card (many Sevaks, Car / Wheelchair Seva) at 3x
+            // could fail outright. Keep the image under ~4000 px tall.
+            const ratio = Math.max(1.5, Math.min(3, 4000 / Math.max(1, el.offsetHeight)));
+            const base = { pixelRatio: ratio, backgroundColor: '#ffffff', imagePlaceholder: BLANK_PNG };
+            // 1. as on screen; 2. without embedding web fonts (a font file that fails to load, e.g. a Gujarati
+            //    subset on a slow network, makes the first try fail); 3. html2canvas, which needs neither.
+            const tries: (() => Promise<Blob | null>)[] = [
+                () => toBlob(el, base),
+                () => toBlob(el, { ...base, skipFonts: true }),
+                async () => {
+                    const { default: html2canvas } = await import('html2canvas');
+                    const canvas = await html2canvas(el, { scale: ratio, useCORS: true, backgroundColor: '#ffffff', logging: false });
+                    return new Promise<Blob | null>(res => canvas.toBlob(b => res(b), 'image/png'));
+                },
+            ];
+            let lastError: unknown = null;
+            for (const make of tries) {
+                try {
+                    const blob = await make();
+                    if (blob && blob.size > 0) return blob;
+                } catch (err) {
+                    lastError = err;
+                    console.warn('Card image attempt failed', err);
+                }
+            }
+            throw lastError || new Error('Could not create the image');
         } finally {
             hidden.forEach((el, i) => { el.style.display = previous[i]; });
         }
     };
 
     const fileName = `Vihar_${entry.vihar_date}_${entry.id ?? ''}.png`;
-    const shareText = `Vihar from ${entry.vihar_from} to ${entry.vihar_to} on ${entry.vihar_date}`;
+    // SSG: the group's Vihar Update format (services/viharShareText.ts); vSeva keeps its short caption
+    const shareText = BRAND.id === 'ssg'
+        ? viharUpdateText(entry, { viharNo, sevakNames: (entry.sevaks || []).map(u => getSevakInfo(u).name) })
+        : `Vihar from ${entry.vihar_from} to ${entry.vihar_to} on ${entry.vihar_date}`;
 
     // Android app: WhatsApp opens straight to its "Send to" list (chats, groups, My status) with the
     // image attached. Browser: the share menu where available, otherwise a download.
@@ -71,7 +103,13 @@ const EntryCard: React.FC<EntryCardProps> = ({ entry, getSevakInfo, onDelete, on
         try {
             const blob = await captureCard();
             if (isNative()) {
-                await shareToApp('whatsapp', blob, fileName, shareText);
+                try {
+                    await shareToApp('whatsapp', blob, fileName, shareText);
+                } catch (err) {
+                    // WhatsApp could not be opened directly: offer the phone's own share sheet instead
+                    console.warn('WhatsApp share failed, using the share sheet', err);
+                    await shareImage(blob, fileName, { title: 'Vihar Update', text: shareText });
+                }
             } else {
                 const outcome = await shareImage(blob, fileName, { title: 'Vihar Update', text: shareText });
                 if (outcome === 'downloaded') showToast('Image downloaded. Attach it in WhatsApp.', 'success');
@@ -127,16 +165,23 @@ const EntryCard: React.FC<EntryCardProps> = ({ entry, getSevakInfo, onDelete, on
                 </div>
 
                 {/* Stats chips */}
-                <div className="grid grid-cols-3 gap-2 mb-3">
-                    <div className="text-center rounded-2xl py-2.5" style={{ background: '#F6E7AE' }}>
+                {/* Shraman Seva Group also records Mumukshu on each Vihar: a fourth tile, as entered */}
+                <div className={`grid ${BRAND.viharEntryExtras ? 'grid-cols-4 gap-1.5' : 'grid-cols-3 gap-2'} mb-3`}>
+                    <div className="text-center rounded-2xl py-2.5 px-1" style={{ background: '#F6E7AE' }}>
                         <p className="display num text-[1.35rem] font-extrabold text-ink leading-none">{entry.distance_km}<span className="font-sans text-[12px] font-semibold"> km</span></p>
                         <p className="mt-1 text-[12px] font-medium text-ink/70">Total KM</p>
                     </div>
-                    <div className="text-center rounded-2xl py-2.5" style={{ background: '#F6DCE8' }}>
+                    <div className="text-center rounded-2xl py-2.5 px-1" style={{ background: '#F6DCE8' }}>
                         <p className="display num text-[1.35rem] font-extrabold text-ink leading-none">{entry.no_sadhubhagwan || 0}<span className="opacity-50"> / </span>{entry.no_sadhvijibhagwan || 0}</p>
-                        <p className="mt-1 text-[12px] font-medium text-ink/70">Sadhu/Sadhvi</p>
+                        <p className={`mt-1 font-medium text-ink/70 ${BRAND.viharEntryExtras ? 'text-[11px]' : 'text-[12px]'}`}>Sadhu/Sadhvi</p>
                     </div>
-                    <div className="text-center rounded-2xl py-2.5 bg-ok-soft">
+                    {BRAND.viharEntryExtras && (
+                        <div className="text-center rounded-2xl py-2.5 px-1 bg-block-lavender/45">
+                            <p className="display num text-[1.35rem] font-extrabold text-ink leading-none">{entry.no_mumukshu || 0}</p>
+                            <p className="mt-1 text-[11px] font-medium text-ink/70">Mumukshu</p>
+                        </div>
+                    )}
+                    <div className="text-center rounded-2xl py-2.5 px-1 bg-ok-soft">
                         <p className="display num text-[1.35rem] font-extrabold text-ink leading-none">{(entry.sevaks || []).length}</p>
                         <p className="mt-1 text-[12px] font-medium text-ink/70">Sevaks</p>
                     </div>

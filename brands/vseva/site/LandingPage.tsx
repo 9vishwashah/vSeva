@@ -499,7 +499,7 @@ const GALLERY: { screen: Screen; title: string }[] = [
   { screen: SCREENS.vchat, title: 'VChat' },
   { screen: SCREENS.directory, title: 'Community directory' },
   { screen: SCREENS.profileRing, title: 'Profile completion' },
-  { screen: SCREENS.addSevaks, title: 'Add Sevaks' },
+  { screen: SCREENS.addSevaks, title: 'Manage Sevaks' },
   { screen: SCREENS.contacts, title: 'Important contacts' },
   { screen: SCREENS.reminderSettings, title: 'Vihar reminders' },
 ];
@@ -574,7 +574,7 @@ const GROUP_STEPS: Step[] = [
   { screen: SCREENS.register, who: 'You', title: 'Enter your group’s details', body: 'Captain, optional Vice Captain, mobile, email, group, Sangh and address. The PIN code fills in the area.' },
   { screen: SCREENS.requestSubmitted, who: 'vSeva team', title: 'Wait for approval', body: 'We verify every group by hand, usually in 24 to 48 hours. Send request for approval speeds it up.' },
   { screen: SCREENS.dashboard, who: 'You', title: 'Sign in as Captain', body: 'Your email is your username and your mobile number is your password. Check the group details in Profile.' },
-  { screen: SCREENS.addSevaks, who: 'You', title: 'Add routes and Sevaks', body: 'Add routes in Manage Routes, then each Sevak in Add Sevaks, and share their login on WhatsApp.' },
+  { screen: SCREENS.addSevaks, who: 'You', title: 'Add routes and Sevaks', body: 'Add routes in Manage Routes, then each Sevak in Manage Sevaks, and share their login on WhatsApp.' },
   { screen: SCREENS.entryStep1, who: 'You', title: 'Record the first Vihar', body: 'Use New Entry. Vihars you record count straight away.' },
 ];
 

@@ -24,6 +24,7 @@ CSS = re.sub(r'/\*.*?\*/', '', CSS, flags=re.S)  # comments mention the vSeva si
 CSS = '\n'.join(l for l in CSS.splitlines() if 'img.vseva' not in l and 'img.vjas' not in l)
 CSS += """
 .foot img.emb { height: 9mm; mix-blend-mode: multiply; }
+.foot img.vjas { height: 5.2mm; width: auto; mix-blend-mode: multiply; }
 .foot b { font-family: var(--mono); font-size: 6.4pt; color: var(--saffron-deep); letter-spacing: .06em; }
 .toc { display: grid; grid-template-columns: 1fr 1fr; column-gap: 5mm; }
 .toc a { font-size: 8.6pt; padding: 1.35mm 0; grid-template-columns: 6.5mm 1fr; }
@@ -109,6 +110,9 @@ def flow(*parts):
     return '<div class="flow">' + '<i>→</i>'.join(f'<span>{p}</span>' for p in parts) + '</div>'
 
 
+# Footer mark (bottom right of every page): the VJAS wordmark, as asked (8 Dec 2026)
+VJAS_MARK = '<img class="vjas" src="assets/vjas-wordmark.jpg" alt="VJAS">'
+
 QR_SITE = f'<img src="assets/qr-ssg-site.svg" alt="QR code for {SITE}" style="width:{{w}}mm; height:{{w}}mm; flex:none">'
 
 ANDROID_ICON = '<svg viewBox="0 0 24 24" style="width:6mm;height:6mm;flex:none" aria-hidden="true"><path fill="#3DDC84" d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.87 3.23a11.4 11.4 0 0 0-9.82 0L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>'
@@ -187,7 +191,7 @@ def build(pages, label, title, cover_html):
             out.append(body.replace('{PG}', f'{n:02d} / {total:02d}'))
             continue
         foot = (f'<div class="foot"><img class="emb" src="assets/ssg-emblem.png" alt="SSG">'
-                f'<span>Shraman Seva Group · {label}</span><b>{SITE}</b></div>')
+                f'<span>Shraman Seva Group · {label}</span>{VJAS_MARK}</div>')
         out.append(f'<section class="page" id="{pid}">\n  <div class="run"><span>{run}</span><span class="pg">{n:02d} / {total:02d}</span></div>\n'
                    f'  <h1>{h1}</h1>\n  {body}\n  {foot}\n</section>\n')
     out.append('</body>\n</html>\n')
@@ -210,7 +214,7 @@ def support_page(label, extra_line):
     <span style="font-family:var(--mono); font-size:8pt; color:#fff; font-weight:700">{SITE}</span>
     <span style="font-size:7.6pt; color:#B3A79C">Android: Install App · iPhone: Safari → Add to Home Screen</span>
   </div>
-  <div class="foot" style="border-top-color:#4A3F38;"><img class="emb" src="assets/ssg-emblem.png" alt="SSG" style="mix-blend-mode:normal; background:#fff; border-radius:1.5mm; padding:.4mm;"><span style="color:#B3A79C">Shraman Seva Group · {label} · {{PG}}</span><b style="color:#F0B27F">{SITE}</b></div>
+  <div class="foot" style="border-top-color:#4A3F38;"><img class="emb" src="assets/ssg-emblem.png" alt="SSG" style="mix-blend-mode:normal; background:#fff; border-radius:1.5mm; padding:.4mm;"><span style="color:#B3A79C">Shraman Seva Group · {label} · {{PG}}</span><span style="background:#fff; border-radius:1.5mm; padding:.6mm 1.4mm; display:inline-flex">{VJAS_MARK}</span></div>
 </section>
 """
 
@@ -240,7 +244,7 @@ C.append(('glance', 'Platform', 'SSG app kya<em>karta hai.</em>',
 
 C.append(('roles', 'Roles', 'Captain<em>aur Sevak.</em>',
     '<p class="intro">Har group mein <b>ek Captain account</b> aur kitne bhi <b>Sevak accounts</b>. <b>Captain aur Vice Captain ek hi Captain account</b> (same username, same password) use karte hain.</p>'
-    + note('<b>Captain aur Vice Captain bhi Vihar karte hain:</b> dono apna <b>alag Sevak account</b> bhi banayein (More → Add Sevaks), taaki unke Vihar unke apne stats mein judein.')
+    + note('<b>Captain aur Vice Captain bhi Vihar karte hain:</b> dono apna <b>alag Sevak account</b> bhi banayein (neeche <b>Sevaks</b> tab → Manage Sevaks), taaki unke Vihar unke apne stats mein judein.')
     + """<table>
     <thead><tr><th>Kaam</th><th>Captain</th><th>Sevak</th></tr></thead>
     <tbody>
@@ -263,14 +267,14 @@ C.append(('setup', 'Shuruaat · 1', 'Captain account<em>banayein.</em>',
                ('Submit karein', 'Request SSG team ke paas jaati hai. Review mein <b>24–48 ghante</b> lag sakte hain; jaldi ke liye WhatsApp button se baat karein.'),
                ('Sign in karein', f'Approve hone ke baad: <b>Username</b> = Captain Email ID, <b>Password</b> = Captain mobile number.')),
          phone('register', 100, '<b>Create Captain Account</b>'), gap=4)
-    + tip('<b>Dhyaan dein:</b> Email aur mobile sahi likhein; yahi aapka login banenge. Ek group = ek Captain account.')))
+    + tip('<b>SSG ke sabhi town groups ka Captain account taiyaar hai.</b> Seedha sign in karein: <b>Username</b> = Captain Email ID, <b>Password</b> = Captain mobile number. Yeh form sirf <b>naye group</b> ke liye hai.')))
 
 C.append(('setup-2', 'Shuruaat · 2', 'Pehle din ke<em>6 kaam.</em>',
     grid('1fr 52mm',
          steps(('Profile check karein', f'Upar right mein apni photo → {ui("Profile &amp; Settings")} → group ka naam, city, Vice Captain check karein.'),
                ('Group Sankalp set karein', f'Profile mein <b>Group Sankalp</b> par {ui("Edit")}: is saal group kitne Vihar karega.'),
-               ('Routes add karein', f'{ui("More → Manage Routes")} (pages 9–10, step by step).'),
-               ('Sevaks add karein', f'{ui("More → Add Sevaks")} (pages 11–12). Khud ko aur Vice Captain ko bhi.'),
+               ('Routes add karein', f'{ui("More → Manage Routes")} (aage step by step).'),
+               ('Sevaks dekhein / add karein', f'Neeche {ui("Sevaks")} tab ({ui("Manage Sevaks")}). Khud ko aur Vice Captain ko bhi Sevak add karein.'),
                ('Contacts add karein', f'{ui("More → Contacts")}: ambulance, Captain, Vice Captain.'),
                ('Reminders on rakhein', 'Profile mein <b>Vihar reminders</b>: kitne din baad Sevak ko yaad dilana hai.'), gap=2),
          phone('captain-profile', 104, '<b>Profile &amp; Settings</b>'), gap=4)
@@ -282,14 +286,16 @@ C.append(('setup-2', 'Shuruaat · 2', 'Pehle din ke<em>6 kaam.</em>',
     </div></div>"""))
 
 C.append(('home', 'Captain guide', 'Captain ki<em>home screen.</em>',
-    f'<p class="intro">Neeche ki bar: {ui("Statistics")}, {ui("View Entries")}, {ui("New Entry")} (beech ka orange button) aur {ui("More")}.</p>'
-    + '<div class="pair">' + phone('dashboard', 92, '<b>Statistics</b> (home)') + phone('captain-more', 92, '<b>More</b> menu') + '</div>'
+    f'<p class="intro">Neeche ki bar: {ui("Statistics")}, {ui("View Entries")}, {ui("New Entry")} (orange button), <b>naya</b> {ui("Sevaks")} (Manage Sevaks) aur {ui("⋯ More")} (baaki sab).</p>'
+    + '<div class="pair">' + phone('dashboard', 80, '<b>Statistics</b> (home)') + phone('captain-more', 80, '<b>More</b> menu') + '</div>'
     + """<table style="font-size:8.2pt">
       <thead><tr><th>Kya karna hai</th><th>Kahan jayein</th></tr></thead>
       <tbody>
         <tr><td>Vihar record karna</td><td>New Entry</td></tr>
         <tr><td>Sevak ka Vihar approve</td><td>More → Pending Approvals</td></tr>
-        <tr><td>Routes / Sevaks</td><td>More → Manage Routes / Add Sevaks</td></tr>
+        <tr><td>Sevaks add / login bhejna</td><td>Sevaks tab (Manage Sevaks)</td></tr>
+        <tr><td>Sevak ki profile / Vihar reminder</td><td>Sevaks tab → photo ring / Vihar button</td></tr>
+        <tr><td>Routes</td><td>More → Manage Routes</td></tr>
         <tr><td>Aane wale Vihar ka alert</td><td>Statistics → Alert Vihar</td></tr>
         <tr><td>Edit / delete / Convert</td><td>View Entries</td></tr>
         <tr><td>Report (PDF / Excel)</td><td>Statistics → Export</td></tr>
@@ -317,10 +323,10 @@ C.append(('routes-2', 'Manage Routes · 2', 'Routes dekhein,<em>badlein, share k
             gap=2.2)
     + note('<b>Route list mein nahi hai?</b> Sevak entry mein route nahi chun paayenge. Pehle yahan add karein.')))
 
-# ---- Add Sevaks (detailed)
-C.append(('sevaks', 'Add Sevaks · 1', 'Naya Sevak<em>add karein.</em>',
+# ---- Manage Sevaks (detailed)
+C.append(('sevaks', 'Manage Sevaks · 1', 'Naya Sevak<em>add karein.</em>',
     grid('1fr 56mm',
-         steps((ui('More → Add Sevaks'), f'Sevakon ki list khulti hai. Upar {ui("Add Sevak")} dabayein.'),
+         steps((ui('Sevaks tab'), f'Neeche ki bar mein {ui("Sevaks")} dabayein: <b>Manage Sevaks</b> page khulta hai. Upar {ui("Add Sevak")} dabayein.'),
                ('Full Name', 'Poora naam, jaise <b>Hardik Shah</b>. Isi se username banta hai.'),
                ('Mobile Number', '10 ank ka number. <b>Yahi Sevak ka password</b> hoga.'),
                ('Alias (optional)', 'Ghar ka ya chhota naam, jaise <b>Bhai</b>; search mein madad karta hai.'),
@@ -330,11 +336,24 @@ C.append(('sevaks', 'Add Sevaks · 1', 'Naya Sevak<em>add karein.</em>',
     + fields(('Username', 'naam se banta hai: Hardik Shah → <b>hardikshah</b>. Same naam pehle se ho to aage number judta hai (hardikshah2).'),
              ('Password', 'Sevak ka <b>mobile number</b>. Badalna ho to Sevak ki Profile → <b>Reset password</b>.'))))
 
-C.append(('sevaks-2', 'Add Sevaks · 2', 'Login share karein,<em>list sambhalein.</em>',
+C.append(('sevaks-2', 'Manage Sevaks · 2', 'Login share karein,<em>list sambhalein.</em>',
     '<div class="pair">' + phone('add-sevak-done', 104, '<b>Sevak added</b>: login details') + phone('add-sevaks', 104, 'Sevakon ki <b>list</b>') + '</div>'
-    + stack(step(1, 'Login bhejein', f'Sevak ke card par hara <b>WhatsApp</b> button: naam, username, password aur app ka link (<b>{SITE}</b>) ke saath message taiyaar milta hai. Bas <b>Send</b>.'),
+    + stack(step(1, 'Login bhejein', f'Sevak ke card par upar right hara <b>WhatsApp</b> button (us par likha hai Sevak ne aakhri baar app kab khola, jaise <b>Just now</b> ya <b>Never</b>): naam, username, password aur app ka link (<b>{SITE}</b>) ke saath message taiyaar milta hai. Bas <b>Send</b>.'),
             step(2, 'Bahut saare Sevak?', f'{ui("Bulk upload")} → <b>Download template</b> → Excel / CSV mein <b>Full Name, Mobile Number, Alias, Gender</b> bharein → upload. Sabke logins ki Excel file milti hai.'),
-            step(3, 'Card par aur kya hai', '<b>Profile</b> (details, edit, Reset password, delete), ring = profile kitni poori, aur aakhri Vihar kab hua; us button se Vihar reminder WhatsApp karein.'), gap=2.2)))
+            step(3, 'Profile aur Vihar reminder', '<b>Photo ring</b> par tap = Sevak ki poori profile. Neeche ka <b>Vihar button</b> = aakhri Vihar kab hua; tap karke Vihar ki yaad WhatsApp karein. Agle page par step by step.'), gap=2.2)))
+
+C.append(('sevaks-3', 'Manage Sevaks · 3', 'Sevak ki profile,<em>Vihar ki yaad.</em>',
+    '<div class="pair">' + phone('add-sevaks', 80, '<b>Sevaks</b> tab: Sevak card') + phone('sevak-profile', 80, 'Photo ring tap: <b>Sevak Details</b>') + '</div>'
+    + grid('1fr 1fr',
+           stack('<p class="sub">Sevak ki profile kholein</p>',
+                 step(1, 'Photo ring par tap', 'Sevak ki photo ke chaaron or ki <b>ring</b> par tap. Rang = profile kitni poori: <b>hara</b> 100%, <b>orange</b> aadhi, <b>laal</b> kam.'),
+                 step(2, 'Sevak Details', 'Username, mobile, <b>Date of Birth</b>, <b>Anniversary</b>, blood group, emergency, occupation, Vihar Type, address.'),
+                 step(3, 'Buttons', f'{ui("Edit Profile")}, {ui("Reset password")}, {ui("ID Card")}, 🗑 delete.'), gap=1.6),
+           stack('<p class="sub">Vihar ki yaad (reminder) bhejein</p>',
+                 step(1, 'Vihar button', '👣 wala button batata hai <b>aakhri Vihar kab hua</b>: Today, 3 days ago, 2w ago ya date. <b>No Vihar</b> = is saal abhi tak nahi.'),
+                 step(2, 'Rang', '<b>Hara</b> 7 din ke andar, <b>peela</b> 30 din ke andar, <b>laal</b> usse purana.'),
+                 step(3, 'Tap → WhatsApp', 'WhatsApp mein <b>reminder message</b> taiyaar khulta hai (pichhla Vihar kab hua, app ka link). Bas <b>Send</b>.'), gap=1.6), gap=4)
+    + tip('<b>Subah 9 baje</b> app khud bhi reminder bhejta hai (Profile → Vihar reminders); yeh button turant, personal message ke liye hai.')))
 
 # ---- New Entry (one page per step)
 C.append(('entry', 'New Entry · Step 1', 'Vihar entry<em>1 · Date &amp; Type</em>',
@@ -422,14 +441,15 @@ C.append(('faq', 'Sawaal &amp; Jawaab', 'Sawaal<em>&amp; Jawaab.</em>',
           card('Do logon ne ek hi Vihar bhej diya.', 'Ek ko Reject karein (ya View Entries se delete). Sevakon ko yaad dilayein: ek Vihar = ek entry.'),
           card('Numbers badle hue lag rahe hain.', 'Upar <b>VY</b> menu mein sahi Vihar Year chunein.'),
           card('App purana dikh raha hai.', 'App band karke dobara kholein; naya version apne aap aa jaata hai.'),
-          card('Notifications nahi aa rahe.', 'Profile → Push Notifications → Enable, aur phone settings mein permission dein.'), gap=2)))
+          card('Notifications nahi aa rahe.', 'Profile → Push Notifications → Enable, aur phone settings mein permission dein.'),
+          card('Kisi Sevak ko Vihar ki yaad dilani hai.', 'Sevaks tab → us Sevak ke card par 👣 <b>Vihar button</b> → WhatsApp mein message taiyaar → Send.'), gap=2)))
 
 C.append(('support', '', '', support_page(CL, 'Guide, demo ya training chahiye, ya app mein koi dikkat? Seedha WhatsApp ya call karein.')))
 
 toc_items = [('install', 'App install karein'), ('glance', 'App kya karta hai'), ('roles', 'Captain aur Sevak'),
              ('setup', 'Captain account banayein'), ('setup-2', 'Pehle din ke 6 kaam'), ('home', 'Captain ki home screen'),
              ('routes', 'Routes add karein'), ('routes-2', 'Routes: View All, Short Forms'), ('sevaks', 'Naya Sevak add karein'),
-             ('sevaks-2', 'Login share, Bulk upload'), ('entry', 'Entry 1 · Date &amp; Type'), ('entry-2', 'Entry 2 · Vihar Of &amp; Route'),
+             ('sevaks-2', 'Login share, Bulk upload'), ('sevaks-3', 'Sevak profile, Vihar reminder'), ('entry', 'Entry 1 · Date &amp; Type'), ('entry-2', 'Entry 2 · Vihar Of &amp; Route'),
              ('entry-3', 'Entry 3 · Seva'), ('entry-4', 'Entry 4 · Review &amp; Submit'), ('approvals', 'Vihar approve karein'),
              ('entries', 'View Entries, Convert'), ('alert', 'Upcoming Vihar alert'), ('stats', 'Numbers aur Sankalp'),
              ('tools', 'Reports, contacts, VChat'), ('faq', 'Sawaal &amp; Jawaab'), ('support', 'Support')]
@@ -437,7 +457,7 @@ ids = [p[0] for p in C]
 toc = '<div class="toc">' + ''.join(f'<a href="#{pid}"><span>{ids.index(pid) + 3:02d}</span><span>{t}</span><span></span></a>' for pid, t in toc_items) + '</div>'
 C.insert(0, ('welcome', 'Swagat', 'Har Vihar ka<em>ek record.</em>',
     '<p class="intro"><b>Shraman Seva Group</b> ka app Vihar Seva ke liye hai. Sevak har Vihar ek minute mein record karte hain; Captain poora group dekhte hain: kisne Seva ki, kaun-se routes, kitne kilometre, aur saal ka Sankalp kahan tak pahuncha.</p>'
-    + tip('<b>Is guide mein khaas:</b> Routes, Sevaks aur New Entry ke <b>step-by-step</b> pages, har step ke screenshot ke saath.')
+    + tip('<b>Naya kya hai (December update):</b> neeche ki bar mein naya <b>Sevaks</b> tab (Manage Sevaks) · photo ring se <b>Sevak ki profile</b> · 👣 <b>Vihar button</b> se WhatsApp reminder · profile mein <b>Anniversary</b>.')
     + toc
     + '<p style="text-align:center; font-family:var(--display); font-weight:800; font-size:10pt; color:var(--saffron-deep); margin-top:auto; margin-bottom:2mm">મને સેવા શ્રમણની મળજો રે…</p>'))
 
@@ -529,10 +549,11 @@ for name, pages, label, cov in [('ssg-captain-guide-hinglish', C, CL, captain_co
     title = f'SSG {label}'
     html = build(pages, label, title, cov)
     for bad in ('vSeva', 'VJAS', 'vseva', 'play.google'):
-        assert bad not in html.replace('screens-lekha', '').replace(SITE, '').replace(SITE.upper(), ''), f'{name}: "{bad}" found'
+        # the footer's VJAS wordmark is the one deliberate exception
+        assert bad not in html.replace(VJAS_MARK, '').replace('screens-lekha', '').replace(SITE, '').replace(SITE.upper(), ''), f'{name}: "{bad}" found'
     p = here / f'{name}.html'
     p.write_text(html, encoding='utf-8')
-    pdf = here / f'{title}.pdf'
+    pdf = here / ('SSG Captain Guide.pdf' if name.startswith('ssg-captain') else 'SSG Sevak Guide.pdf')
     subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--no-pdf-header-footer', '--virtual-time-budget=15000',
                     f'--print-to-pdf={pdf}', p.as_uri()], check=True, capture_output=True)
     print('ok ->', pdf.name, f'({len(pages) + 1} pages)')

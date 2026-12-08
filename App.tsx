@@ -473,6 +473,19 @@ const App: React.FC = () => {
     checkSession();
   }, []);
 
+  // The group's details are read once at start-up. If that read failed (no network yet, or the login was still
+  // being refreshed), try again a few times, and whenever the phone comes back online, so the group name shows.
+  useEffect(() => {
+    if (!user?.organization_id || orgDetails) return;
+    let alive = true;
+    const retry = () => {
+      dataService.getOrganization(user.organization_id).then(org => { if (alive && org) setOrgDetails(org); });
+    };
+    const timers = [3000, 10000, 30000].map(ms => window.setTimeout(retry, ms));
+    window.addEventListener('online', retry);
+    return () => { alive = false; timers.forEach(t => window.clearTimeout(t)); window.removeEventListener('online', retry); };
+  }, [user?.organization_id, orgDetails]);
+
   const handleLoginSuccess = async (profile: UserProfile) => {
     startDataSync(profile.id, profile.organization_id);
     setUser(profile);

@@ -56,7 +56,7 @@ const time12 = (t?: string) => {
   return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };
 
-// Builds the WhatsApp share text in the group's format, ending with a link that opens straight to this card
+// Builds the WhatsApp share text in the group's format (plain text: emojis did not show on some phones), ending with a link that opens straight to this card
 // (App.tsx's `?vihar=` handling) so whoever taps it can mark "I'm Interested". Lines with nothing to say are left out.
 const buildShareMessage = (v: UpcomingVihar, viharNo: number | undefined, contact: string): string => {
   const dateStr = new Date(`${v.vihar_date}T00:00:00`).toLocaleDateString('en-IN', {
@@ -68,16 +68,16 @@ const buildShareMessage = (v: UpcomingVihar, viharNo: number | undefined, contac
     v.sadhvi_count > 0 ? `${v.sadhvi_count} Sadhvi` : '',
   ].filter(Boolean).join(' · ');
   const blocks = [
-    `🚶🏻‍♂️ *Vihar No.* ${viharNo ?? ''}`.trimEnd(),
-    `📅 ${dateStr}`,
-    v.vihar_time ? `⏰ *Time* : ${time12(v.vihar_time)}` : '',
-    `🌗 *${type}* Vihar`,
-    `📍 ${v.from_location} → ${v.to_location}`,
-    monks ? `🙏 *${monks}*` : '',
-    v.samuday ? `🙏🏻*Samuday:* ${v.samuday}` : '',
-    contact ? `📞*Contact:* ${contact}` : '',
+    `*Vihar No.* ${viharNo ?? ''}`.trimEnd(),
+    `*Date:* ${dateStr}`,
+    v.vihar_time ? `*Time:* ${time12(v.vihar_time)}` : '',
+    `*${type}* Vihar`,
+    `*Route:* ${v.from_location} To ${v.to_location}`,
+    monks ? `*${monks}*` : '',
+    v.samuday ? `*Samuday:* ${v.samuday}` : '',
+    contact ? `*Contact:* ${contact}` : '',
     'Jo bhi Sevaks is Vihar mein judna chahte hain, woh neeche diye gaye link par click *"I\'m Interested"*',
-    `🔗 ${shareOrigin()}/?vihar=${v.id}`,
+    `${shareOrigin()}/?vihar=${v.id}`,
   ];
   return blocks.filter(Boolean).join('\n\n');
 };

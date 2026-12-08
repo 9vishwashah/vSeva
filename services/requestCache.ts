@@ -60,6 +60,9 @@ function readPersisted<T>(key: string): Persisted<T> | undefined {
     if (!raw) return undefined;
     const parsed = JSON.parse(raw) as Persisted<T>;
     if (!parsed || Date.now() - parsed.t > MAX_STALE_MS) { localStorage.removeItem(sk); return undefined; }
+    // A saved "nothing" is never a usable copy: older code saved null when a read failed (e.g. the group or
+    // profile read at app start while the login was refreshing), and the change check then kept it for good.
+    if (parsed.v === null || parsed.v === undefined) { localStorage.removeItem(sk); return undefined; }
     return parsed;
   } catch { return undefined; }
 }
@@ -74,7 +77,7 @@ export function setFreshnessGate(gate: Promise<FreshnessCheck | null> | null): v
 
 function writePersisted<T>(key: string, value: T): void {
   const sk = storageKey(key);
-  if (!sk) return;
+  if (!sk || value === null || value === undefined) return; // nothing to keep (see readPersisted)
   try {
     const raw = JSON.stringify({ v: value, t: Date.now() });
     if (raw.length > MAX_PERSIST_BYTES) return;

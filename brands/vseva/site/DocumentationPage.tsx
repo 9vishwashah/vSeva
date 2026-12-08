@@ -165,7 +165,7 @@ const DocumentationPage: React.FC = () => {
               <li>Tap your photo → <UI>Profile &amp; Settings</UI>, check the group details and the names, then <UI>Save Changes</UI>.</li>
               <li>In Profile &amp; Settings, <UI>Edit</UI> the <strong>Group Sankalp</strong>: the number of Vihars the group aims for this year.</li>
               <li>Go to <UI>More</UI> → <UI>Manage Routes</UI> and add your routes: From, To, kilometres and an optional Via.</li>
-              <li>Go to <UI>More</UI> → <UI>Add Sevaks</UI> and add your members (see the next section).</li>
+              <li>Tap <UI>Sevaks</UI> (Manage Sevaks) and add your members (see the next section).</li>
               <li>Go to <UI>More</UI> → <UI>Contacts</UI> and add the emergency contacts every Sevak should see.</li>
             </ol>
             <FigureRow items={[
@@ -182,7 +182,7 @@ const DocumentationPage: React.FC = () => {
             <p>Sevaks don’t register themselves. The Captain creates each Sevak’s login, so only your group’s members join your group.</p>
             <h3>For the Captain: adding a Sevak</h3>
             <ol>
-              <li>Go to <UI>More</UI> → <UI>Add Sevaks</UI>.</li>
+              <li>Tap <UI>Sevaks</UI> (Manage Sevaks) in the bottom bar.</li>
               <li>Enter the <strong>full name</strong> and <strong>mobile number</strong>, an optional <strong>alias</strong> (other names the Sevak is known by), and choose the <strong>gender</strong>.</li>
               <li>Tap <UI>Create Sevak Account</UI>. vSeva makes the username from the name; the password is the mobile number.</li>
               <li>Share the login shown on screen with the Sevak on WhatsApp in one tap.</li>
@@ -276,7 +276,7 @@ const DocumentationPage: React.FC = () => {
                 <tr><td>Record a Vihar</td><td>New Entry</td></tr>
                 <tr><td>Edit or delete entries</td><td>View Entries</td></tr>
                 <tr><td>Alert an upcoming Vihar</td><td>Statistics → Alert Vihar</td></tr>
-                <tr><td>Manage members</td><td>More → Add Sevaks</td></tr>
+                <tr><td>Manage members</td><td>Sevaks (Manage Sevaks)</td></tr>
                 <tr><td>Manage routes</td><td>More → Manage Routes</td></tr>
                 <tr><td>Manage contacts</td><td>More → Contacts</td></tr>
                 <tr><td>See group analytics</td><td>More → Group Analytics</td></tr>
@@ -290,9 +290,9 @@ const DocumentationPage: React.FC = () => {
               emergency contact. Everyone in the group is notified, and Sevaks tap <UI>I’m Interested</UI>.
             </p>
             <h3>Reports</h3>
-            <p>Statistics → <UI>Export</UI>: choose a date range, the report type and the columns, then download a <strong>PDF</strong> or <strong>Excel</strong> file. The member list can be exported from Add Sevaks.</p>
+            <p>Statistics → <UI>Export</UI>: choose a date range, the report type and the columns, then download a <strong>PDF</strong> or <strong>Excel</strong> file. The member list can be exported from Manage Sevaks.</p>
             <h3>Sevak management</h3>
-            <p>Add Sevaks lists every member with their last Vihar, lets the Captain edit details or reset a password, and shows what each Sevak still has to fill in their profile.</p>
+            <p>Manage Sevaks lists every member with their last Vihar, lets the Captain edit details or reset a password, and shows what each Sevak still has to fill in their profile.</p>
             <FigureRow items={[
               { screen: SCREENS.alert, caption: 'Announce Upcoming Vihar' },
               { screen: SCREENS.export, caption: 'Export configuration' },
@@ -352,7 +352,7 @@ const DocumentationPage: React.FC = () => {
             <h3>No notifications</h3>
             <p>Profile → Push Notifications → Enable, and allow vSeva in your phone’s settings.</p>
             <h3>I can’t see a menu item</h3>
-            <p>Some tools are for the Captain only: approvals, editing entries, exports, Add Sevaks, routes and contacts.</p>
+            <p>Some tools are for the Captain only: approvals, editing entries, exports, Manage Sevaks, routes and contacts.</p>
 
             <h2 id="faq">FAQ</h2>
             <details>

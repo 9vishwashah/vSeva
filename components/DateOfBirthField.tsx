@@ -9,6 +9,8 @@ interface Props {
   onChange: (value: string) => void;
   /** class for each of the three pickers (matches the other inputs of the form) */
   className?: string;
+  /** 'anniversary': the same picker for a wedding anniversary (its own hint text) */
+  kind?: 'birth' | 'anniversary';
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -18,7 +20,7 @@ const split = (v: string) => {
 };
 
 // Day / Month / Year, picked separately, with the age worked out underneath.
-const DateOfBirthField: React.FC<Props> = ({ value, onChange, className }) => {
+const DateOfBirthField: React.FC<Props> = ({ value, onChange, className, kind = 'birth' }) => {
   const [parts, setParts] = useState(() => split(value));
 
   // A new value from outside (the stored profile loads, or the form resets) replaces what is picked
@@ -56,8 +58,10 @@ const DateOfBirthField: React.FC<Props> = ({ value, onChange, className }) => {
       </div>
       <p className="text-xs text-ink-2 mt-1.5 min-h-[1rem]">
         {complete
-          ? (age !== null ? <>Age: <span className="font-bold text-ink">{age} years</span> (worked out from the date)</> : 'This date is in the future.')
-          : (parts.d || parts.m || parts.y ? 'Pick day, month and year.' : 'Your age is worked out from this.')}
+          ? (age !== null
+              ? (kind === 'anniversary' ? <>Married <span className="font-bold text-ink">{age} {age === 1 ? 'year' : 'years'}</span></> : <>Age: <span className="font-bold text-ink">{age} years</span> (worked out from the date)</>)
+              : 'This date is in the future.')
+          : (parts.d || parts.m || parts.y ? 'Pick day, month and year.' : kind === 'anniversary' ? 'Optional.' : 'Your age is worked out from this.')}
       </p>
     </div>
   );

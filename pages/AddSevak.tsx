@@ -13,7 +13,7 @@ import { OCCUPATIONS } from '../services/occupations';
 import { UserPlus, Loader2, CheckCircle, Users, Copy, Check, Trash2, AlertTriangle, Search, Clock, Edit2, X, Download, Printer, ArrowLeft, Footprints, KeyRound, Upload, FileText, Table, Tag } from 'lucide-react';
 import ThemedSelect from '../components/ThemedSelect';
 import DateOfBirthField from '../components/DateOfBirthField';
-import { ageFromDob, dobWithAge, formatDob, isValidDob } from '../services/dateOfBirth';
+import { ageFromDob, formatDob, isValidDob } from '../services/dateOfBirth';
 import IDCardBadge from '../components/IDCardBadge';
 import { useToast } from '../context/ToastContext';
 import CircularProgressBar from '../components/CircularProgressBar';
@@ -112,7 +112,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
   const [showDeleteModal, setShowDeleteModal] = useState<{ id: string, name: string } | null>(null);
 
   const [selectedSevak, setSelectedSevak] = useState<UserProfile | null>(null);
-  const [editForm, setEditForm] = useState<{ mobile: string; dateOfBirth: string; bloodGroup: string; emergencyNumber: string; emergencyContactName: string; occupation: string; occupationDetails: string; address: string; gender: string; alias: string; viharScope: string; sevaPreferences: SevaPreference[] }>({ mobile: '', dateOfBirth: '', bloodGroup: '', emergencyNumber: '', emergencyContactName: '', occupation: '', occupationDetails: '', address: '', gender: 'Male', alias: '', viharScope: '', sevaPreferences: [] });
+  const [editForm, setEditForm] = useState<{ mobile: string; dateOfBirth: string; anniversaryDate: string; bloodGroup: string; emergencyNumber: string; emergencyContactName: string; occupation: string; occupationDetails: string; address: string; gender: string; alias: string; viharScope: string; sevaPreferences: SevaPreference[] }>({ mobile: '', dateOfBirth: '', anniversaryDate: '', bloodGroup: '', emergencyNumber: '', emergencyContactName: '', occupation: '', occupationDetails: '', address: '', gender: 'Male', alias: '', viharScope: '', sevaPreferences: [] });
   const [showIdCard, setShowIdCard] = useState(false);
 
   // Search State
@@ -232,6 +232,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
     setEditForm({
       mobile: sevak.mobile || '',
       dateOfBirth: sevak.date_of_birth || '',
+      anniversaryDate: sevak.anniversary_date || '',
       bloodGroup: sevak.blood_group || 'O+',
       emergencyNumber: sevak.emergency_number || '',
       emergencyContactName: sevak.emergency_contact_name || '',
@@ -255,11 +256,16 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
       showToast('Please pick a valid date of birth', 'error');
       return;
     }
+    if (editForm.anniversaryDate && !isValidDob(editForm.anniversaryDate)) {
+      showToast('Please pick a valid anniversary date', 'error');
+      return;
+    }
     setSavingId(selectedSevak.id);
 
     try {
       await dataService.updateSevakDetails(selectedSevak.id, {
         dateOfBirth: editForm.dateOfBirth || undefined,
+        ...(editForm.anniversaryDate !== (selectedSevak.anniversary_date || '') ? { anniversaryDate: editForm.anniversaryDate || null } : {}),
         bloodGroup: editForm.bloodGroup,
         emergencyNumber: editForm.emergencyNumber,
         emergencyContactName: editForm.emergencyNumber ? editForm.emergencyContactName : '',
@@ -271,7 +277,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
         ...(BRAND.sevakViharPreferences ? { viharScope: editForm.viharScope, sevaPreferences: editForm.sevaPreferences } : {}),
       });
       // update local
-      const updated = { ...selectedSevak, date_of_birth: editForm.dateOfBirth || selectedSevak.date_of_birth || null, blood_group: editForm.bloodGroup, emergency_number: editForm.emergencyNumber, emergency_contact_name: editForm.emergencyNumber ? editForm.emergencyContactName.trim() || null : null, occupation: editForm.occupation || null, occupation_details: editForm.occupation ? editForm.occupationDetails.trim() || null : null, address: editForm.address, gender: editForm.gender, alias: editForm.alias.trim() || null,
+      const updated = { ...selectedSevak, date_of_birth: editForm.dateOfBirth || selectedSevak.date_of_birth || null, anniversary_date: editForm.anniversaryDate || null, blood_group: editForm.bloodGroup, emergency_number: editForm.emergencyNumber, emergency_contact_name: editForm.emergencyNumber ? editForm.emergencyContactName.trim() || null : null, occupation: editForm.occupation || null, occupation_details: editForm.occupation ? editForm.occupationDetails.trim() || null : null, address: editForm.address, gender: editForm.gender, alias: editForm.alias.trim() || null,
         ...(BRAND.sevakViharPreferences ? { vihar_scope: (editForm.viharScope || null) as UserProfile['vihar_scope'], seva_preferences: editForm.sevaPreferences.length ? editForm.sevaPreferences : null } : {}) };
       setSevaks(prev => prev.map(s => s.id === selectedSevak.id ? updated : s));
       setSelectedSevak(updated);
@@ -333,6 +339,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
       Gender: s.gender || '',
       'Date of Birth': formatDob(s.date_of_birth),
       Age: ageFromDob(s.date_of_birth)?.toString() ?? '',
+      Anniversary: formatDob(s.anniversary_date),
       ...(BRAND.sevakViharPreferences ? { 'Vihar Type': s.vihar_scope || '', 'Seva Preference': formatSevaPreferences(s.seva_preferences) } : {}),
     }));
 
@@ -480,9 +487,9 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
         <div className="min-w-0">
           <h1 className="display text-[1.7rem] sm:text-[2.3rem] font-extrabold text-ink flex items-center gap-2">
             <UserPlus size={20} className="text-brand-700 shrink-0" />
-            Add New Sevak
+            Manage Sevaks
           </h1>
-          <p className="text-xs text-ink-2">Create a profile and login credentials for a new volunteer</p>
+          <p className="text-xs text-ink-2">Add Sevaks, share their login, open a profile or send a Vihar reminder</p>
         </div>
         {!loadingSevaks && (
           <span className="mb-0.5 shrink-0 text-xs font-bold text-brand-700 bg-brand-100 px-2.5 py-1 rounded-full whitespace-nowrap">
@@ -824,7 +831,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
                       <Avatar name={selectedSevak.full_name} url={selectedSevak.avatar_url} size={56} variant="gradient" className="text-xl" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h4 className="text-base font-bold text-ink truncate">{selectedSevak.full_name}{selectedSevak.alias && <span className="font-semibold text-ink-2"> ({selectedSevak.alias})</span>}</h4>
+                      <h4 className="text-base font-bold leading-snug text-ink break-words">{selectedSevak.full_name}{selectedSevak.alias && <span className="font-semibold text-ink-2"> ({selectedSevak.alias})</span>}</h4>
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                         {editing ? (
                           <div className="flex bg-sunken p-0.5 rounded-full">
@@ -849,7 +856,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5">
                     <DetailField label="Username">
                       <div className="flex items-center justify-between gap-1">
-                        <code className="text-sm font-mono text-ink truncate">{selectedSevak.username}</code>
+                        <code className="min-w-0 text-sm font-mono text-ink break-all">{selectedSevak.username}</code>
                         <button onClick={() => handleCopy(selectedSevak.username, selectedSevak.id)} className="text-ink-3 hover:text-brand-700 p-0.5 shrink-0" title="Copy username">
                           {copiedId === selectedSevak.id ? <Check size={14} className="text-ok" /> : <Copy size={14} />}
                         </button>
@@ -858,14 +865,22 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
 
                     {/* Mobile is the Sevak's password: changed only through Reset password */}
                     <DetailField label="Mobile Number">
-                      <span className="text-sm font-mono font-semibold text-ink">{selectedSevak.mobile}</span>
+                      <span className="text-sm font-mono font-semibold text-ink whitespace-nowrap">{selectedSevak.mobile}</span>
                     </DetailField>
 
                     <DetailField label="Date of Birth" wide={editing}>
                       {editing ? (
                         <DateOfBirthField value={editForm.dateOfBirth} onChange={v => setEditForm({ ...editForm, dateOfBirth: v })} className={inp} />
                       ) : (
-                        <span className="text-sm font-semibold text-ink">{dobWithAge(selectedSevak.date_of_birth)}</span>
+                        selectedSevak.date_of_birth ? (
+                          // date and age each stay in one piece; on a narrow screen the age moves to the next line
+                          <span className="text-sm font-semibold text-ink">
+                            <span className="whitespace-nowrap">{formatDob(selectedSevak.date_of_birth)}</span>
+                            {ageFromDob(selectedSevak.date_of_birth) !== null && (
+                              <span className="whitespace-nowrap font-medium text-ink-2"> · {ageFromDob(selectedSevak.date_of_birth)} yrs</span>
+                            )}
+                          </span>
+                        ) : <span className="text-sm font-semibold text-ink">-</span>
                       )}
                     </DetailField>
 
@@ -877,11 +892,24 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
                       )}
                     </DetailField>
 
+                    <DetailField label="Anniversary" wide={editing}>
+                      {editing ? (
+                        <DateOfBirthField kind="anniversary" value={editForm.anniversaryDate} onChange={v => setEditForm({ ...editForm, anniversaryDate: v })} className={inp} />
+                      ) : selectedSevak.anniversary_date ? (
+                        <span className="text-sm font-semibold text-ink">
+                          <span className="whitespace-nowrap">{formatDob(selectedSevak.anniversary_date)}</span>
+                          {ageFromDob(selectedSevak.anniversary_date) !== null && (
+                            <span className="whitespace-nowrap font-medium text-ink-2"> · {ageFromDob(selectedSevak.anniversary_date)} yrs</span>
+                          )}
+                        </span>
+                      ) : <span className="text-sm font-semibold text-ink">-</span>}
+                    </DetailField>
+
                     <DetailField label="Family Emergency Number">
                       {editing ? (
                         <input type="tel" maxLength={10} value={editForm.emergencyNumber} onChange={e => setEditForm({ ...editForm, emergencyNumber: e.target.value.replace(/\D/g, '').slice(0, 10) })} placeholder="10-digit number" className={inp} />
                       ) : (
-                        <span className="text-sm font-mono font-semibold text-ink">{selectedSevak.emergency_number || '-'}</span>
+                        <span className="text-sm font-mono font-semibold text-ink whitespace-nowrap">{selectedSevak.emergency_number || '-'}</span>
                       )}
                     </DetailField>
 

@@ -25,6 +25,8 @@ interface BottomNavBarProps {
 const SPRING = { type: 'spring', stiffness: 520, damping: 38, mass: 0.7 } as const;
 
 export function BottomNavBar({ items, activeKey, onSelect, trailing, actionKey, className }: BottomNavBarProps) {
+  // five tabs (the Captain's bar) leave less room beside the selected icon: shorter labels, tighter tabs
+  const roomy = items.length < 5;
   return (
     <MotionConfig reducedMotion="user" transition={SPRING}>
       <LayoutGroup>
@@ -73,7 +75,8 @@ export function BottomNavBar({ items, activeKey, onSelect, trailing, actionKey, 
                 onClick={() => onSelect(item.key)}
                 whileTap={{ scale: 0.92 }}
                 className={cn(
-                  'relative h-[52px] min-w-[52px] px-3.5 rounded-full flex items-center justify-center outline-none',
+                  'relative h-[52px] rounded-full flex items-center justify-center outline-none',
+                  roomy ? 'min-w-[52px] px-3.5' : 'min-w-[48px] px-3',
                   'focus-visible:ring-2 focus-visible:ring-white/80',
                   // the selected tab sizes to its label; the others share what is left
                   active ? 'flex-none' : 'flex-1',
@@ -101,7 +104,7 @@ export function BottomNavBar({ items, activeKey, onSelect, trailing, actionKey, 
                       active ? 'grid-cols-[1fr] opacity-100 ml-1.5' : 'grid-cols-[0fr] opacity-0 ml-0',
                     )}
                   >
-                    <span className="min-w-0 overflow-hidden whitespace-nowrap text-ellipsis max-w-[104px] text-[14px] font-semibold text-ink">
+                    <span className={cn('min-w-0 overflow-hidden whitespace-nowrap text-ellipsis text-[14px] font-semibold text-ink', roomy ? 'max-w-[104px]' : 'max-w-[86px]')}>
                       {item.label}
                     </span>
                   </span>

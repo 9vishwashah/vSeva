@@ -4,6 +4,16 @@ import { Loader2, ArrowLeft } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { BRAND } from '@brand';
 
+// Where the "reset your password" email link opens: the brand's website (pages/UpdatePassword.tsx), e.g.
+// https://ssg.vjas.in/update-password. Inside the Android app the page's own origin is the app's internal
+// https://localhost, which Supabase does not accept, so it fell back to its Site URL (localhost:3000) and the
+// Captain got "This site can't be reached". On the web the current site is used, so local testing still works.
+const resetRedirect = (): string => {
+    const native = !!(globalThis as any).Capacitor?.isNativePlatform?.();
+    const origin = native || !/^https?:\/\//.test(window.location.origin) ? BRAND.siteUrl : window.location.origin;
+    return `${(origin || BRAND.siteUrl).replace(/\/+$/, '')}/update-password`;
+};
+
 interface ForgotPasswordProps {
     onBack: () => void;
 }
@@ -52,7 +62,7 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack }) => {
                 }
 
                 const { error } = await supabase.auth.resetPasswordForEmail(input, {
-                    redirectTo: `${window.location.origin}/update-password`, // pages/UpdatePassword.tsx
+                    redirectTo: resetRedirect(),
                 });
 
                 if (error) throw error;

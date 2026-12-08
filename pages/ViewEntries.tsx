@@ -5,6 +5,8 @@ import { dataService } from '../services/dataService';
 import { Search, Calendar, User, MessageCircle, Trash2, Pencil, X, ArrowRightLeft, Users, Clock } from 'lucide-react';
 import { invalidate } from '../services/requestCache';
 import EntryCard from '../components/EntryCard';
+import { BRAND } from '@brand';
+import { viharNumbers, viharUpdateText } from '../services/viharShareText';
 import EntriesSkeleton from '../components/EntriesSkeleton';
 import StatusScreen from '../components/StatusScreen';
 import { isDateInViharYear } from '../services/viharYear';
@@ -166,8 +168,11 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit, onConver
     return dm;
   };
 
+  // "Vihar No." in the WhatsApp Vihar Update: each entry's place in its Vihar Year (services/viharShareText.ts)
+  const viharNos = React.useMemo(() => viharNumbers(entries), [entries]);
+
   const formatWhatsAppLink = (entry: ViharEntry) => {
-    const text = `*Vihar Update* 🚶‍♂️\n\n📅 Date: ${entry.vihar_date}\n📍 Route: ${entry.vihar_from} to ${entry.vihar_to}\n📏 Distance: ${entry.distance_km} km\n🙏 Sadhu: ${entry.no_sadhubhagwan || 0} | Sadhvi: ${entry.no_sadhvijibhagwan || 0}\n\nप्रेरणादाता: प. पु. महाबोधि सुरीश्वरजी महाराजा`;
+    const text = viharUpdateText(entry, { viharNo: entry.id != null ? viharNos.get(entry.id) : undefined, sevakNames: (entry.sevaks || []).map(u => getSevakInfo(u).name) });
     return `https://wa.me/?text=${encodeURIComponent(text)}`;
   };
 
@@ -275,6 +280,7 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit, onConver
                     <th className="p-4">To</th>
                     <th className="p-4 text-center">Sadhu</th>
                     <th className="p-4 text-center">Sadhvi</th>
+                    {BRAND.viharEntryExtras && <th className="p-4 text-center">Mumukshu</th>}
                     <th className="p-4">Sevaks</th>
                     <th className="p-4 text-center">Wheelchair</th>
                     <th className="p-4 text-center">Car Seva</th>
@@ -302,6 +308,7 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit, onConver
                       <td className="p-4">{entry.vihar_to}</td>
                       <td className="p-4 text-center font-semibold">{entry.no_sadhubhagwan || '-'}</td>
                       <td className="p-4 text-center font-semibold">{entry.no_sadhvijibhagwan || '-'}</td>
+                      {BRAND.viharEntryExtras && <td className="p-4 text-center font-semibold">{entry.no_mumukshu || '-'}</td>}
                       <td className="p-4 group relative cursor-help">
                         <div className="flex items-center gap-1">
                           <User size={14} className="text-ink-3" />
@@ -394,6 +401,7 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit, onConver
                     )}
                     <EntryCard
                       entry={entry}
+                      viharNo={entry.id != null ? viharNos.get(entry.id) : undefined}
                       getSevakInfo={getSevakInfo}
                       onDelete={currentUser.role === UserRole.ORG_ADMIN ? handleDelete : undefined}
                       onEdit={currentUser.role === UserRole.ORG_ADMIN && onEdit ? onEdit : undefined}
