@@ -19,8 +19,8 @@ export interface BrandMeta {
   slogan: string;        // one-line tagline
   byline: string;        // footer / PDF credit line
   cardCredit: string | null; // small line under the name on shareable cards (null = none)
-  // "Designed by …" credit shown in app footers; null = no credit line.
-  designer: { name: string; org: string } | null;
+  // The developer, shown in About (About the developer); null = white-label, no developer credit anywhere.
+  designer: { name: string; org: string; tagline: string; developers: string[]; team: string[] } | null;
   legalFooter: string;   // credit line at the foot of the privacy / deletion pages
   // Which translation key labels the "create an account" link on the login screen.
   registerLabelKey: 'login.registerOrg' | 'login.createCaptain';
@@ -93,6 +93,8 @@ export interface Brand extends BrandMeta {
   logoPadded: boolean;
   // Second logo drawn top-right on exported PDFs (null = none).
   partnerLogo: string | null;
+  // The developer's logo (About the developer); null when there is no developer credit.
+  designerLogo: string | null;
 }
 
 export type Env = Record<string, string | undefined>;

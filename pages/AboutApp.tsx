@@ -54,8 +54,8 @@ const AboutApp: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
       {/* App card */}
       <div className="bg-surface rounded-card ring-1 ring-inset ring-line p-6 text-center">
-        <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-[28px] bg-white ring-1 ring-inset ring-line overflow-hidden">
-          <img src={BRAND.logo} alt="" className={`h-20 w-20 object-contain ${BRAND.logoPadded ? 'scale-[1.4]' : ''}`} />
+        <div className="mx-auto flex h-32 w-32 items-center justify-center rounded-[34px] bg-white ring-1 ring-inset ring-line overflow-hidden">
+          <img src={BRAND.logo} alt="" className={`h-28 w-28 object-contain ${BRAND.logoPadded ? 'scale-[1.6]' : ''}`} />
         </div>
         <h2 className="display mt-4 text-[2rem] font-extrabold text-brand">{BRAND.name}</h2>
         {BRAND.slogan && <p className="mt-1 text-[15px] text-ink-2">{BRAND.slogan}</p>}
@@ -91,10 +91,31 @@ const AboutApp: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         <Row href="/delete-account" icon={<Trash2 />} tile="bg-err-soft text-err" label="Delete my account" sub="How to remove your account and data" />
       </div>
 
+      {/* About the developer (vSeva only; the white-label SSG app has no developer credit) */}
       {BRAND.designer && (
-        <p className="text-center text-[12.5px] text-ink-3">
-          Designed and built by <span className="font-semibold text-ink-2">{BRAND.designer.name}</span> ({BRAND.designer.org})
-        </p>
+        <div className="space-y-2">
+          <p className="m-0 px-1 display text-[1.15rem] font-bold text-ink">About the developer</p>
+          <div className="bg-surface rounded-card ring-1 ring-inset ring-line p-6">
+            {BRAND.designerLogo && <img src={BRAND.designerLogo} alt={BRAND.designer.org} className="h-14 w-auto object-contain" />}
+            <p className="m-0 mt-4 display text-[1.35rem] font-extrabold leading-tight text-ink">{BRAND.designer.tagline}</p>
+            <p className="m-0 mt-5 text-[11px] font-bold uppercase tracking-[0.12em] text-ink-3">Developed by</p>
+            <ul className="m-0 mt-1.5 list-none p-0 divide-y divide-line">
+              {BRAND.designer.developers.map(n => (
+                <li key={n} className="py-2 display text-[1.2rem] font-bold text-ink">{n}</li>
+              ))}
+            </ul>
+            {BRAND.designer.team.length > 0 && (
+              <>
+                <p className="m-0 mt-4 text-[11px] font-bold uppercase tracking-[0.12em] text-ink-3">The team</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {BRAND.designer.team.map(n => (
+                    <span key={n} className="inline-flex h-9 items-center rounded-full bg-sunken/70 px-3.5 text-[14px] font-semibold text-ink">{n}</span>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

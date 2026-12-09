@@ -8,7 +8,9 @@ import { isDateInViharYear } from '../services/viharYear';
 import { useViharYear } from '../context/ViharYearContext';
 import LeaderboardCard from '../components/LeaderboardCard';
 import { LastSevenDaysChart, ConsistencyCalendar } from '../components/ViharActivityCharts';
-import { Trophy, Medal, Flame } from 'lucide-react';
+import { Trophy, Medal, Flame, UserX, X } from 'lucide-react';
+import Modal from '../components/Modal';
+import Avatar from '../components/Avatar';
 import Skeleton from '../components/Skeleton';
 import { StatBlock, StatBlockSkeleton } from '../components/core';
 import StatusScreen from '../components/StatusScreen';
@@ -28,6 +30,9 @@ const Statistics: React.FC<StatisticsProps> = ({ currentUser }) => {
   const [genderMap, setGenderMap] = useState<Record<string, string>>({});
   const [orgDetails, setOrgDetails] = useState<Organization | null>(null);
   const [captainName, setCaptainName] = useState<string>('');
+  // Captain only: the active Sevaks, for "No Vihar" (who hasn't done a Vihar this Vihar Year)
+  const [activeSevaks, setActiveSevaks] = useState<UserProfile[]>([]);
+  const [showNoVihar, setShowNoVihar] = useState(false);
 
   const isAdmin = currentUser.role === UserRole.ORG_ADMIN;
 
@@ -61,6 +66,7 @@ const Statistics: React.FC<StatisticsProps> = ({ currentUser }) => {
 
         setEntries(myEntries);
         setOrgEntriesAll(rankingEntries);
+        if (isAdmin) dataService.getOrgSevaks(currentUser.organization_id).then(setActiveSevaks).catch(() => setActiveSevaks([]));
         setOrgDetails(org);
 
         const nm: Record<string, string> = {};
@@ -115,6 +121,18 @@ const Statistics: React.FC<StatisticsProps> = ({ currentUser }) => {
     const vy = orgEntriesAll.filter(e => isDateInViharYear(e.vihar_date, selectedVY));
     return dataService.getStreakLeaderboard(vy, nameMap);
   }, [isAdmin, orgEntriesAll, selectedVY.start.getTime(), nameMap]);
+
+  // Active Sevaks with no approved Vihar in the selected Vihar Year (Car Seva counts: it is part of the Vihar)
+  const noViharSevaks = useMemo(() => {
+    if (!isAdmin) return [];
+    const walked = new Set<string>();
+    orgEntriesAll
+      .filter(e => isDateInViharYear(e.vihar_date, selectedVY))
+      .forEach(e => [...(e.sevaks || []), ...(e.car_seva_sevaks || [])].forEach(u => walked.add(u)));
+    return activeSevaks
+      .filter(s => s.username && !walked.has(s.username))
+      .sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''));
+  }, [isAdmin, activeSevaks, orgEntriesAll, selectedVY.start.getTime(), selectedVY.end.getTime()]);
 
   const leaderboard = useMemo(() => {
     const orgEntriesVY = orgEntriesAll.filter(e => isDateInViharYear(e.vihar_date, selectedVY));
@@ -201,7 +219,19 @@ const Statistics: React.FC<StatisticsProps> = ({ currentUser }) => {
         <StatBlock tone="mustard" label="Total Distance" value={stats.totalKm} unit="km" />
         <StatBlock tone="sky" label="Total Vihars" value={stats.totalVihars} />
         <StatBlock tone="pink" label="Sadhu / Sadhvi" value={stats.totalSadhu} of={stats.totalSadhvi} />
-        <StatBlock tone="plain" label="Longest Vihar" value={stats.longestVihar ?? 0} unit="km" />
+        {isAdmin ? (
+          <StatBlock
+            tone="plain"
+            label="No Vihar"
+            value={noViharSevaks.length}
+            of={activeSevaks.length || undefined}
+            sub="Sevaks, this Vihar Year"
+            onClick={() => setShowNoVihar(true)}
+            title="See who hasn't done a Vihar yet"
+          />
+        ) : (
+          <StatBlock tone="plain" label="Longest Vihar" value={stats.longestVihar ?? 0} unit="km" />
+        )}
       </div>
 
       {/* Sankalp */}
@@ -300,6 +330,43 @@ const Statistics: React.FC<StatisticsProps> = ({ currentUser }) => {
           })}
         </div>
       </div>
+
+      {/* Who hasn't done a Vihar yet (Captain) */}
+      <Modal open={showNoVihar} onClose={() => setShowNoVihar(false)} maxWidth="max-w-md">
+        <div className="flex items-start justify-between gap-3 p-5 pb-3">
+          <div className="min-w-0">
+            <p className="m-0 display text-[1.35rem] font-extrabold text-ink flex items-center gap-2">
+              <UserX size={20} className="shrink-0 text-err" /> No Vihar
+              <span className="num text-[12px] font-bold bg-err-soft text-err px-2 h-6 inline-flex items-center rounded-full">{noViharSevaks.length}</span>
+            </p>
+            <p className="m-0 mt-0.5 text-xs text-ink-2">Active Sevaks with no approved Vihar in {selectedVY.label}</p>
+          </div>
+          <button type="button" onClick={() => setShowNoVihar(false)} aria-label="Close" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sunken text-ink hover:bg-line">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="max-h-[60vh] overflow-y-auto px-5 pb-5">
+          {noViharSevaks.length === 0 ? (
+            <p className="m-0 py-8 text-center text-sm font-semibold text-ok">Every Sevak has done a Vihar this year.</p>
+          ) : (
+            <ul className="m-0 list-none p-0 divide-y divide-line">
+              {noViharSevaks.map((s, i) => (
+                <li key={s.id} className="flex items-center gap-3 py-2.5">
+                  <span className="num w-6 shrink-0 text-right text-[11px] font-bold text-ink-3">{i + 1}</span>
+                  <Avatar name={s.full_name || s.username} url={s.avatar_url} size={32} className="text-[11px]" />
+                  <div className="min-w-0 flex-1">
+                    <p className="m-0 truncate text-sm font-bold text-ink">{s.full_name || s.username}</p>
+                    <p className="m-0 truncate text-[12px] text-ink-2">
+                      {[s.alias, s.mobile].filter(Boolean).join(' · ') || s.username}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="m-0 mt-3 text-[11px] text-ink-3">Manage Sevaks → Sort → No Vihar shows the same list, with a Vihar reminder button on each Sevak.</p>
+        </div>
+      </Modal>
     </div>
   );
 };

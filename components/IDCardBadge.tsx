@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Download, Loader2, Printer, Share2 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types';
+import { dataService } from '../services/dataService';
 import { BRAND } from '@brand';
 import { saveImage, shareImage, canShareFiles } from '../services/shareImage';
 import { ID_THEMES, ID_W, ID_H, IdThemeId, IdCardAssets, idCardBlob, loadIdCardAssets, renderIdCard, themeById } from '../services/idCard';
@@ -33,6 +34,21 @@ const IDCardBadge: React.FC<IDCardBadgeProps> = ({ user, orgName, orgCity }) => 
   const [busy, setBusy] = useState<'save' | 'share' | null>(null);
   const url = useMemo(() => verifyUrl(user.username), [user.username]);
 
+  // The group's name and city: as passed in, else looked up from the Sevak's public profile (always has them), so
+  // the card never shows an internal ID or just the brand name.
+  const isId = (v?: string | null) => !v || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(v);
+  const [lookedUp, setLookedUp] = useState<{ name?: string; city?: string } | null>(null);
+  useEffect(() => {
+    if (!isId(orgName) || !user.username) return;
+    let alive = true;
+    dataService.getPublicProfile(user.username)
+      .then((p: any) => { if (alive && p?.org_name) setLookedUp({ name: p.org_name, city: p.org_city || undefined }); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [orgName, user.username]);
+  const groupName = !isId(orgName) ? orgName : lookedUp?.name || BRAND.name;
+  const groupCity = orgCity || lookedUp?.city || null;
+
   useEffect(() => {
     let alive = true;
     loadIdCardAssets(BRAND.logo, user.avatar_url, url).then(a => { if (alive) setAssets(a); });
@@ -44,13 +60,13 @@ const IDCardBadge: React.FC<IDCardBadgeProps> = ({ user, orgName, orgCity }) => 
     role: (user.role === UserRole.ORG_ADMIN ? 'Captain' : 'Sevak') as 'Sevak' | 'Captain',
     gender: user.gender || null,
     bloodGroup: user.blood_group || null,
-    groupName: orgName && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(orgName) ? orgName : BRAND.name, // never the group's internal ID
-    city: orgCity || null,
+    groupName,
+    city: groupCity,
     idText: user.username,
     verifyUrl: url,
     host: BRAND.host || window.location.host,
     brandName: BRAND.name,
-  }), [user, orgName, orgCity, url]);
+  }), [user, groupName, groupCity, url]);
 
   useEffect(() => {
     if (assets && canvasRef.current) renderIdCard(canvasRef.current, data, assets, themeById(theme));

@@ -756,11 +756,6 @@ const NearbyDerasar: React.FC = () => {
           </a>
         </div>
         
-        {BRAND.designer && (
-          <p className="text-xs text-ink-3">
-            Designed by <span className="font-semibold text-ink-2">{BRAND.designer.name}</span> ({BRAND.designer.org})
-          </p>
-        )}
         <p className="text-[11px] text-ink-3 mt-1">
           © {new Date().getFullYear()} {BRAND.name} · All rights reserved
         </p>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { getCached, invalidate } from './requestCache';
+import { siteAsset } from './apiBase';
 import bannerConfig from './reminderBanners.json';
 
 // Vihar reminders ("<Name>, No Vihar Since N Days"): each group's Captain can turn them off, pick the day gaps,
@@ -31,7 +32,7 @@ export const REMINDER_MESSAGE_SUGGESTIONS = [
 
 // The wide picture for a banner, on the current site (each brand serves its own artwork)
 export const reminderBannerUrl = (key: string) =>
-  `/notify/reminder-${REMINDER_BANNERS.some(b => b.key === key) ? key : bannerConfig.default}.jpg`;
+  siteAsset(`/notify/reminder-${REMINDER_BANNERS.some(b => b.key === key) ? key : bannerConfig.default}.jpg`);
 
 const CHANGED = 'reminder-settings-changed';
 

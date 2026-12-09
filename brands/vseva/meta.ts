@@ -13,8 +13,12 @@ export const getMeta = (_env: Env): BrandMeta => ({
   slogan: 'Every Step Counts',
   byline: 'vSeva by VJAS',
   cardCredit: 'by VJAS',
-  designer: { name: 'Vishwa Alpesh Shah', org: 'VJAS' },
-  legalFooter: 'vSeva by VJAS · Designed by Vishwa Alpesh Shah',
+  // About the developer (same wording as the website's "The people behind vSeva")
+  designer: {
+    name: 'Vishwa Alpesh Shah', org: 'VJAS', tagline: 'Built with purpose. Growing through Seva.',
+    developers: ['Vishwa Alpesh Shah', 'Alpesh Shah'], team: ['Namya Mehta', 'Aagam Jain', 'Divya Mehta'],
+  },
+  legalFooter: 'vSeva by VJAS',
   registerLabelKey: 'login.createCaptain',
   registration: { askSanghName: true, askGroupName: true },
   usernameHint: 'name@vsevak or admin@example.com',

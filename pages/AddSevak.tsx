@@ -10,7 +10,7 @@ import { deliverPdf, deliverFile } from '../services/pdfDelivery';
 import { dataService } from '../services/dataService';
 import { searchSevaks } from '../services/sevakSearch';
 import { OCCUPATIONS } from '../services/occupations';
-import { UserPlus, Loader2, CheckCircle, Users, Copy, Check, Trash2, AlertTriangle, Search, Clock, Edit2, X, Download, Printer, ArrowLeft, Footprints, KeyRound, Upload, FileText, Table, Tag } from 'lucide-react';
+import { UserPlus, Loader2, CheckCircle, Users, Copy, Check, Trash2, AlertTriangle, Search, Clock, Edit2, X, Download, Printer, ArrowLeft, Footprints, KeyRound, Upload, FileText, Table, Tag, ArrowUpDown } from 'lucide-react';
 import ThemedSelect from '../components/ThemedSelect';
 import DateOfBirthField from '../components/DateOfBirthField';
 import { ageFromDob, formatDob, isValidDob } from '../services/dateOfBirth';
@@ -25,6 +25,17 @@ import { toLocalDateKey } from '../services/dateUtils';
 import { isDateInViharYear } from '../services/viharYear';
 import { useViharYear } from '../context/ViharYearContext';
 
+
+// Manage Sevaks → Sort
+type SortKey = 'login' | 'noVihar' | 'recentVihar' | 'mostVihars' | 'name' | 'serial';
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: 'login', label: 'Last seen' },
+  { key: 'noVihar', label: 'No Vihar' },
+  { key: 'recentVihar', label: 'Recent Vihar' },
+  { key: 'mostVihars', label: 'Most Vihars' },
+  { key: 'name', label: 'Name A–Z' },
+  { key: 'serial', label: 'Sr. No.' },
+];
 
 interface AddSevakProps {
   currentUser: UserProfile;
@@ -117,6 +128,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
 
   // Search State
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortKey, setSortKey] = useState<SortKey>('login');
   const [showExportChoice, setShowExportChoice] = useState(false);
   const [exporting, setExporting] = useState<'pdf' | 'excel' | null>(null);
   const [showBulkImport, setShowBulkImport] = useState(false);
@@ -293,32 +305,26 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
 
   // Most recent Vihar date per sevak within the selected Vihar Year — same
   // relative-time treatment as last login, but scoped to selectedVY.
-  const lastViharMap = useMemo(() => {
+  // Also how many Vihars each Sevak did in that year (for the Sort tab). Car Seva counts: it is part of the Vihar.
+  const { lastViharMap, viharCountMap } = useMemo(() => {
     const map: Record<string, string> = {};
+    const count: Record<string, number> = {};
     orgEntries.forEach(entry => {
       if (!isDateInViharYear(entry.vihar_date, selectedVY)) return;
-      (entry.sevaks || []).forEach(username => {
+      new Set([...(entry.sevaks || []), ...(entry.car_seva_sevaks || [])]).forEach(username => {
+        count[username] = (count[username] || 0) + 1;
         if (!map[username] || entry.vihar_date > map[username]) {
           map[username] = entry.vihar_date;
         }
       });
     });
-    return map;
+    return { lastViharMap: map, viharCountMap: count };
   }, [orgEntries, selectedVY.start.getTime(), selectedVY.end.getTime()]);
 
   // Profile completion (getMissingProfileFields / getProfileCompletion) comes from services/profileCompletion.
 
 
 
-
-  const sortedSevaks = [...sevaks].sort((a, b) => {
-    const timeA = a.last_login_at ? new Date(a.last_login_at).getTime() : 0;
-    const timeB = b.last_login_at ? new Date(b.last_login_at).getTime() : 0;
-    return timeB - timeA;
-  });
-
-  // name, username, alias ("vp47" = "VP 47") or mobile; an exact alias match first (services/sevakSearch.ts)
-  const filteredSevaks = searchSevaks(sortedSevaks, searchQuery);
 
   // Sr. No. follows the order Sevaks were added (#1 = the first one ever added) and stays with the card,
   // whatever order the cards are shown in.
@@ -327,6 +333,24 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
       (a.created_at || '').localeCompare(b.created_at || '') || a.id.localeCompare(b.id));
     return Object.fromEntries(ordered.map((s, i) => [s.id, i + 1])) as Record<string, number>;
   }, [sevaks]);
+
+  const noViharCount = sevaks.filter(s => !viharCountMap[s.username]).length;
+  const byName = (a: UserProfile, b: UserProfile) => (a.full_name || '').localeCompare(b.full_name || '');
+  const loginTime = (s: UserProfile) => (s.last_login_at ? new Date(s.last_login_at).getTime() : 0);
+  // The Sort tab: "No Vihar" also narrows the list to the Sevaks without a Vihar this Vihar Year
+  const sortedSevaks = (sortKey === 'noVihar' ? sevaks.filter(s => !viharCountMap[s.username]) : [...sevaks]).sort((a, b) => {
+    switch (sortKey) {
+      case 'noVihar': return byName(a, b);
+      case 'recentVihar': return (lastViharMap[b.username] || '').localeCompare(lastViharMap[a.username] || '') || byName(a, b);
+      case 'mostVihars': return (viharCountMap[b.username] || 0) - (viharCountMap[a.username] || 0) || byName(a, b);
+      case 'name': return byName(a, b);
+      case 'serial': return (serialById[a.id] || 0) - (serialById[b.id] || 0);
+      default: return loginTime(b) - loginTime(a);
+    }
+  });
+
+  // name, username, alias ("vp47" = "VP 47") or mobile; an exact alias match first (services/sevakSearch.ts)
+  const filteredSevaks = searchSevaks<UserProfile>(sortedSevaks, searchQuery);
 
   const exportRows = () => [...sevaks]
     .sort((a, b) => (serialById[a.id] || 0) - (serialById[b.id] || 0))
@@ -539,6 +563,35 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
         </div>
       </div>
 
+      {/* Sort tab: change the order of the cards; "No Vihar" shows only those without a Vihar this Vihar Year */}
+      {!loadingSevaks && sevaks.length > 0 && (
+        <div className="flex items-center gap-2">
+          <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-ink-2">
+            <ArrowUpDown size={13} aria-hidden="true" /> Sort
+          </span>
+          <div className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Sort Sevaks">
+            {SORTS.map(o => {
+              const on = sortKey === o.key;
+              return (
+                <button
+                  key={o.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => setSortKey(o.key)}
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition-colors ${on ? 'bg-ink text-surface' : 'bg-surface text-ink-2 ring-1 ring-inset ring-line hover:bg-sunken/60'}`}
+                >
+                  {o.label}
+                  {o.key === 'noVihar' && (
+                    <span className={`num inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${on ? 'bg-surface/20 text-surface' : 'bg-err-soft text-err'}`}>{noViharCount}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Members: one card each, straight on the page */}
       <div>
           {loadingSevaks ? (
@@ -555,7 +608,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {filteredSevaks.length === 0 ? (
                 <div className="col-span-full p-12 text-center text-ink-3 font-medium">
-                  No members found matching "{searchQuery}"
+                  {searchQuery ? `No members found matching "${searchQuery}"` : sortKey === 'noVihar' ? 'Every Sevak has done a Vihar this Vihar Year.' : 'No members found'}
                 </div>
               ) : (
                 filteredSevaks.map((sevak, index) => {
@@ -630,7 +683,10 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
                           onClick={(e) => e.stopPropagation()}
                         >
                           <Footprints size={14} className="shrink-0" />
-                          <span className="truncate text-[13px] font-semibold">{viharLabel}</span>
+                          <span className="truncate text-[13px] font-semibold">
+                            {viharLabel}
+                            {viharCountMap[sevak.username] > 0 && <span className="opacity-70"> · {viharCountMap[sevak.username]} {viharCountMap[sevak.username] === 1 ? 'Vihar' : 'Vihars'}</span>}
+                          </span>
                         </a>
                       </div>
                     </div>
@@ -818,7 +874,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
             <div className="px-5 py-4 overflow-y-auto flex-1">
               {showIdCard ? (
                  <div className="flex flex-col items-center justify-center py-3 min-h-[40vh]">
-                    <IDCardBadge user={selectedSevak} orgName={currentUser.organization_id} />
+                    <IDCardBadge user={selectedSevak} orgName={orgDetails?.name || ''} orgCity={orgDetails?.city || orgDetails?.town || null} />
                     <p className="text-xs text-ink-2 mt-4 text-center max-w-xs print:hidden">
                         Print this badge. Scanning the QR code will verify the identity.
                     </p>

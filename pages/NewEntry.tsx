@@ -313,6 +313,9 @@ const NewEntry: React.FC<NewEntryProps> = ({ currentUser, onSubmit, onCancel, en
         created_by: isEditing ? editEntry!.created_by : currentUser.id,
         no_sadhubhagwan: formData.group_sadhu && formData.no_sadhubhagwan ? Number(formData.no_sadhubhagwan) : 0,
         no_sadhvijibhagwan: formData.group_sadhvi && formData.no_sadhvijibhagwan ? Number(formData.no_sadhvijibhagwan) : 0,
+        // Car Seva is part of the same Vihar: its Sevaks are counted as Sevaks of this Vihar too (km, Vihar count,
+        // leaderboard, reminders). The database does the same (scripts/car_seva_counts_as_vihar.sql).
+        sevaks: Array.from(new Set([...(formData.sevaks || []), ...(formData.car_seva ? formData.car_seva_sevaks || [] : [])])),
       };
       if (BRAND.viharEntryExtras) {
         entryPayload.no_mumukshu = Math.max(0, Number(formData.no_mumukshu) || 0);

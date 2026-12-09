@@ -161,7 +161,7 @@ const AnnounceViharModal: React.FC<Props> = ({ open, onClose, currentUser, editi
       </div>
 
       <form id="announceViharForm" onSubmit={submit} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-end">
           <div>
             <label className={label}>Date</label>
             <DateInputDMY required aria-label="Vihar date" className="w-full h-12 px-4 rounded-field bg-white ring-1 ring-inset ring-line font-medium text-[16px]"
@@ -185,7 +185,7 @@ const AnnounceViharModal: React.FC<Props> = ({ open, onClose, currentUser, editi
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-end">
           <div>
             <label className={label}>From</label>
             <ThemedSelect value={data.from} onChange={v => { set({ from: v, to: '' }); if (v) setOpenTo(n => n + 1); }} options={placeOptions(withValue(areas, data.from), aliases)} placeholder="Start Location" title="Vihar From" clearable={false} className={field} />
@@ -196,7 +196,7 @@ const AnnounceViharModal: React.FC<Props> = ({ open, onClose, currentUser, editi
           </div>
         </div>
 
-        <div ref={countsRef} className="grid grid-cols-2 gap-4">
+        <div ref={countsRef} className="grid grid-cols-2 gap-x-3 gap-y-4 items-end">
           <div>
             <label className={label}>Sadhu Bhagwan</label>
             <Stepper value={data.sadhu} onChange={v => set({ sadhu: v })} label="Sadhu Bhagwan" />
@@ -217,7 +217,7 @@ const AnnounceViharModal: React.FC<Props> = ({ open, onClose, currentUser, editi
           <textarea rows={2} maxLength={500} placeholder="Names of the Maharaj Saheb / Sadhviji" className={`${field} h-auto py-3 resize-none`} value={data.names} onChange={e => set({ names: e.target.value })} />
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-end">
           <YesNo label="Wheelchair required" value={data.wheelchair} onChange={v => set({ wheelchair: v })} />
           {data.wheelchair ? (
             <div>
@@ -226,16 +226,16 @@ const AnnounceViharModal: React.FC<Props> = ({ open, onClose, currentUser, editi
             </div>
           ) : <div />}
           <YesNo label="Car Seva required" value={data.carSeva} onChange={v => set({ carSeva: v })} />
-          <YesNo label="Police security opted" value={data.police} onChange={v => set({ police: v })} />
+          <YesNo label="Police security" value={data.police} onChange={v => set({ police: v })} />
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-end">
           <div>
-            <label className={label}>Emergency Contact Person</label>
+            <label className={label}>Emergency contact</label>
             <input type="text" maxLength={80} placeholder="Name" className={field} value={data.contactName} onChange={e => set({ contactName: e.target.value })} />
           </div>
           <div>
-            <label className={label}>Their Mobile</label>
+            <label className={label}>Their mobile</label>
             <input type="tel" inputMode="numeric" maxLength={10} placeholder="10 digits" className={field} value={data.contactPhone} onChange={e => set({ contactPhone: e.target.value.replace(/\D/g, '').slice(0, 10) })} />
           </div>
         </div>

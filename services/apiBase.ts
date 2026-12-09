@@ -135,3 +135,10 @@ export async function callFn<T = any>(name: string, opts: CallFnOptions = {}): P
   }
   throw lastError;
 }
+
+// A file from the website's public folder (e.g. /notify/…). The app's live-update bundle leaves some of these out
+// (scripts/app-update-bundle.mjs: notify/, vseva-site/ …), so inside the native app they load from the website.
+export const siteAsset = (path: string): string => {
+  const clean = path.startsWith('/') ? path : `/${path}`;
+  return isNativePlatform() ? `${NATIVE_API_ORIGIN}${clean}` : clean;
+};

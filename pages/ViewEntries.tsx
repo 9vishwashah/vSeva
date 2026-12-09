@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useCacheRefresh } from '../hooks/useCacheRefresh';
 import { UserProfile, ViharEntry, Organization, UserRole, UpcomingVihar } from '../types';
 import { dataService } from '../services/dataService';
-import { Search, Calendar, User, MessageCircle, Trash2, Pencil, X, ArrowRightLeft, Users, Clock } from 'lucide-react';
+import { Search, Calendar, User, MessageCircle, Trash2, Pencil, X, ArrowRightLeft, Users, Clock, CircleDot, MapPin } from 'lucide-react';
 import { invalidate } from '../services/requestCache';
 import EntryCard from '../components/EntryCard';
 import { BRAND } from '@brand';
@@ -14,6 +15,49 @@ import { useToast } from '../context/ToastContext';
 import { useViharYear } from '../context/ViharYearContext';
 import { supabase } from '../services/supabase';
 
+
+// Names shown on hover in the desktop table. Drawn in a layer over the page (not inside the table), so the
+// table's scroll box never cuts it off; opens below the cell, or above it near the bottom of the screen.
+const HoverNames: React.FC<{ title: string; names: string[]; children: React.ReactNode }> = ({ title, names, children }) => {
+  const [pos, setPos] = useState<{ x: number; y: number; above: boolean } | null>(null);
+  if (names.length === 0) return <>{children}</>;
+  const open = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const above = r.bottom > window.innerHeight - 180;
+    setPos({ x: Math.min(Math.max(r.left + r.width / 2, 120), window.innerWidth - 120), y: above ? r.top - 6 : r.bottom + 6, above });
+  };
+  return (
+    <span
+      className="inline-block max-w-full cursor-help"
+      onMouseEnter={e => open(e.currentTarget)}
+      onMouseLeave={() => setPos(null)}
+      onFocus={e => open(e.currentTarget)}
+      onBlur={() => setPos(null)}
+      tabIndex={0}
+    >
+      {children}
+      {pos && createPortal(
+        <div
+          role="tooltip"
+          className="pointer-events-none fixed z-[100] w-max max-w-[240px] rounded-xl bg-ink px-3 py-2 text-left shadow-lg"
+          style={{ left: pos.x, top: pos.y, transform: `translate(-50%, ${pos.above ? '-100%' : '0'})` }}
+        >
+          <p className="m-0 text-[10px] font-bold uppercase tracking-wider text-white/60">{title} · {names.length}</p>
+          <ul className="m-0 mt-1 list-none p-0">
+            {names.map(n => <li key={n} className="text-[12px] font-medium leading-snug text-white">{n}</li>)}
+          </ul>
+        </div>,
+        document.body,
+      )}
+    </span>
+  );
+};
+
+// Morning and evening Vihars get their own badge colours (sunrise amber / dusk indigo)
+const VIHAR_TYPE_STYLE: Record<string, { background: string; color: string }> = {
+  morning: { background: '#FFF1C9', color: '#8A5300' },
+  evening: { background: '#E4E6FB', color: '#3B4597' },
+};
 
 interface ViewEntriesProps {
   currentUser: UserProfile;
@@ -60,7 +104,8 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit, onConver
 
         // Collect all unique usernames across all entries, then do a single targeted query
         const allUsernames = Array.from(
-          new Set(filteredData.flatMap(e => e.sevaks || []))
+          // Car Seva / wheelchair Sevaks too, so their names show instead of their usernames
+          new Set(filteredData.flatMap(e => [...(e.sevaks || []), ...(e.car_seva_sevaks || []), ...(e.wheelchair_sevaks || [])]))
         );
 
         if (allUsernames.length > 0) {
@@ -269,114 +314,153 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit, onConver
             </section>
           )}
 
-          {/* Desktop Table View */}
-          <div className="hidden md:block bg-surface rounded-xl shadow-sm border border-line overflow-hidden min-h-[300px]">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs md:text-sm whitespace-nowrap">
-                <thead className="bg-sunken/60 text-ink-2 font-bold uppercase tracking-wider border-b border-line">
+          {/* Desktop Table View: compact, in the Super Admin table style (pinned header, rows scroll inside the box,
+              fixed column widths, From → To together so long place names wrap in one cell) */}
+          <div className="hidden md:block bg-surface rounded-card ring-1 ring-inset ring-line overflow-hidden">
+            <div className="overflow-auto overscroll-contain max-h-[min(74vh,760px)]">
+              <table className={`w-full ${BRAND.viharEntryExtras ? 'min-w-[1080px]' : 'min-w-[1000px]'} table-fixed text-left text-[13px] text-ink`}>
+                <colgroup>
+                  <col className="w-[104px]" />
+                  <col />
+                  <col className="w-[64px]" />
+                  <col className="w-[64px]" />
+                  {BRAND.viharEntryExtras && <col className="w-[84px]" />}
+                  <col className="w-[76px]" />
+                  <col className="w-[100px]" />
+                  <col className="w-[96px]" />
+                  <col className="w-[120px]" />
+                  <col className="w-[96px]" />
+                  <col className="w-[64px]" />
+                  <col className="w-[108px]" />
+                </colgroup>
+                <thead className="sticky top-0 z-10 bg-brand [&_th]:bg-brand text-ink/75 text-[11px] uppercase font-semibold tracking-wider">
                   <tr>
-                    <th className="p-4">Date</th>
-                    <th className="p-4">From</th>
-                    <th className="p-4">To</th>
-                    <th className="p-4 text-center">Sadhu</th>
-                    <th className="p-4 text-center">Sadhvi</th>
-                    {BRAND.viharEntryExtras && <th className="p-4 text-center">Mumukshu</th>}
-                    <th className="p-4">Sevaks</th>
-                    <th className="p-4 text-center">Wheelchair</th>
-                    <th className="p-4 text-center">Car Seva</th>
-                    <th className="p-4">Samuday</th>
-                    <th className="p-4">Type</th>
-                    <th className="p-4 text-center">Kms</th>
-                    <th className="p-4 text-center">Action</th>
+                    <th className="px-3 py-2.5">Date</th>
+                    <th className="px-3 py-2.5">Route</th>
+                    <th className="px-3 py-2.5 text-center">Sadhu</th>
+                    <th className="px-3 py-2.5 text-center">Sadhvi</th>
+                    {BRAND.viharEntryExtras && <th className="px-3 py-2.5 text-center">Mumukshu</th>}
+                    <th className="px-3 py-2.5 text-center">Sevaks</th>
+                    <th className="px-3 py-2.5 text-center">Wheelchair</th>
+                    <th className="px-3 py-2.5 text-center">Car Seva</th>
+                    <th className="px-3 py-2.5">Samuday</th>
+                    <th className="px-3 py-2.5">Type</th>
+                    <th className="px-3 py-2.5 text-center">Kms</th>
+                    <th className="px-3 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line text-ink">
-                  {filteredEntries.map(entry => (
-                    <tr key={entry.id} className="hover:bg-sunken/60 transition-colors">
-                      <td className="p-4 font-medium whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          <span>{entry.vihar_date ? entry.vihar_date.split('-').reverse().join('-') : '-'}</span>
+                <tbody className="divide-y divide-line">
+                  {filteredEntries.map(entry => {
+                    const sevakNames = (entry.sevaks || []).map(u => getSevakInfo(u).name);
+                    const wheelchairNames = (entry.wheelchair_sevaks || []).map(u => getSevakInfo(u).name);
+                    const carNames = (entry.car_seva_sevaks || []).map(u => getSevakInfo(u).name);
+                    const pending = entry.status === 'pending';
+                    return (
+                      <tr
+                        key={entry.id}
+                        className={`h-[56px] align-middle transition-colors ${pending ? 'bg-brand-50 hover:bg-brand-100/70' : 'hover:bg-canvas/70'}`}
+                        style={pending ? { boxShadow: `inset 4px 0 0 ${BRAND.themeColor}` } : undefined}
+                      >
+                        <td className="px-3 py-2 whitespace-nowrap">
+                          <p className="m-0 font-semibold leading-snug num">{entry.vihar_date ? entry.vihar_date.split('-').reverse().join('-') : '-'}</p>
                           {entry.status === 'pending' && (
-                            <span className="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-brand-100 text-brand-700">Pending</span>
+                            <span className="mt-0.5 inline-block px-1.5 py-px rounded text-[10px] font-bold uppercase bg-brand-100 text-brand-700">Pending</span>
                           )}
                           {entry.status === 'rejected' && (
-                            <span className="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-err-soft text-err">Rejected</span>
+                            <span className="mt-0.5 inline-block px-1.5 py-px rounded text-[10px] font-bold uppercase bg-err-soft text-err">Rejected</span>
                           )}
-                        </div>
-                      </td>
-                      <td className="p-4">{entry.vihar_from}</td>
-                      <td className="p-4">{entry.vihar_to}</td>
-                      <td className="p-4 text-center font-semibold">{entry.no_sadhubhagwan || '-'}</td>
-                      <td className="p-4 text-center font-semibold">{entry.no_sadhvijibhagwan || '-'}</td>
-                      {BRAND.viharEntryExtras && <td className="p-4 text-center font-semibold">{entry.no_mumukshu || '-'}</td>}
-                      <td className="p-4 group relative cursor-help">
-                        <div className="flex items-center gap-1">
-                          <User size={14} className="text-ink-3" />
-                          <span>{(entry.sevaks || []).length}</span>
-                        </div>
-                        {/* Tooltip */}
-                        <div className="absolute z-10 hidden group-hover:block bg-gray-800 text-white p-2 rounded text-xs -mt-8 left-6 w-48 whitespace-normal shadow-lg">
-                          {(entry.sevaks || []).map(u => getSevakInfo(u).name).join(', ')}
-                        </div>
-                      </td>
-                      <td className="p-4 text-center text-ink-3" title={(entry.wheelchair_sevaks || []).map(u => getSevakInfo(u).name).join(', ')}>
-                        {entry.wheelchair ? (
-                          <div className="text-xs">
-                            <span className="text-info font-bold">Yes</span>
-                            {(entry.wheelchair_sevaks || []).length > 0 && <div className="text-ink-2 font-medium max-w-[130px] whitespace-normal">{(entry.wheelchair_sevaks || []).map(u => getSevakInfo(u).name).join(', ')}</div>}
+                        </td>
+                        {/* From on the first line, To on the second; each kept to one line (full name on hover) so every
+                            row has the same height */}
+                        <td className="px-3 py-2 min-w-0">
+                          <p className="m-0 flex min-w-0 items-center gap-2 font-semibold leading-snug" title={`From: ${entry.vihar_from || '-'}`}>
+                            <CircleDot size={13} className="shrink-0 text-ok" aria-label="From" />
+                            <span className="truncate">{entry.vihar_from || '-'}</span>
+                          </p>
+                          <p className="m-0 mt-0.5 flex min-w-0 items-center gap-2 text-ink-2 leading-snug" title={`To: ${entry.vihar_to || '-'}`}>
+                            <MapPin size={13} className="shrink-0 text-err" aria-label="To" />
+                            <span className="truncate">{entry.vihar_to || '-'}</span>
+                          </p>
+                        </td>
+                        <td className="px-3 py-2 text-center font-semibold num">{entry.no_sadhubhagwan || <span className="text-ink-3">-</span>}</td>
+                        <td className="px-3 py-2 text-center font-semibold num">{entry.no_sadhvijibhagwan || <span className="text-ink-3">-</span>}</td>
+                        {BRAND.viharEntryExtras && <td className="px-3 py-2 text-center font-semibold num">{entry.no_mumukshu || <span className="text-ink-3">-</span>}</td>}
+                        <td className="px-3 py-2 text-center">
+                          <HoverNames title="Sevaks" names={sevakNames}>
+                            <span className="num inline-flex h-6 min-w-[2.25rem] items-center justify-center gap-1 px-2 bg-ok-soft text-ok text-xs font-bold rounded-full">
+                              <User size={12} />{sevakNames.length}
+                            </span>
+                          </HoverNames>
+                        </td>
+                        {/* Wheelchair / Car Seva: only "Yes" and how many; the names show on hover, like the Sevaks */}
+                        <td className="px-3 py-2 text-center">
+                          {entry.wheelchair ? (
+                            <HoverNames title="Wheelchair" names={wheelchairNames}>
+                              <span className="num inline-flex h-6 items-center justify-center gap-1 px-2.5 bg-info-soft text-info text-xs font-bold rounded-full">
+                                Yes{wheelchairNames.length > 0 && <span className="opacity-70">· {wheelchairNames.length}</span>}
+                              </span>
+                            </HoverNames>
+                          ) : <span className="text-ink-3">-</span>}
+                        </td>
+                        <td className="px-3 py-2 text-center">
+                          {entry.car_seva ? (
+                            <HoverNames title="Car Seva" names={carNames}>
+                              <span className="num inline-flex h-6 items-center justify-center gap-1 px-2.5 bg-ok-soft text-ok text-xs font-bold rounded-full">
+                                Yes{carNames.length > 0 && <span className="opacity-70">· {carNames.length}</span>}
+                              </span>
+                            </HoverNames>
+                          ) : <span className="text-ink-3">-</span>}
+                        </td>
+                        <td className="px-3 py-2 min-w-0">
+                          <p className="m-0 leading-snug truncate" title={entry.samuday}>{entry.samuday || <span className="text-ink-3">-</span>}</p>
+                        </td>
+                        <td className="px-3 py-2">
+                          <span className="inline-block max-w-full truncate align-middle px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase" style={VIHAR_TYPE_STYLE[(entry.vihar_type || '').toLowerCase()] || { background: '#FFF0E5', color: '#B5602C' }} title={entry.vihar_type}>
+                            {entry.vihar_type}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 text-center">
+                          <span className="num inline-flex h-6 min-w-[2.25rem] items-center justify-center px-2 bg-info-soft text-info text-xs font-bold rounded-full">{entry.distance_km}</span>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="flex items-center justify-end gap-0.5">
+                            {entry.status !== 'pending' && entry.status !== 'rejected' && (
+                              <a
+                                href={formatWhatsAppLink(entry)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-ok p-1.5 hover:bg-ok-soft rounded-full inline-flex transition-colors"
+                                title="Share on WhatsApp"
+                                aria-label="Share on WhatsApp"
+                              >
+                                <MessageCircle size={16} />
+                              </a>
+                            )}
+                            {currentUser.role === UserRole.ORG_ADMIN && onEdit && (
+                              <button
+                                onClick={() => onEdit(entry)}
+                                className="text-blue-400 hover:text-info p-1.5 hover:bg-info-soft rounded-full inline-flex transition-colors"
+                                title="Edit Entry"
+                                aria-label="Edit Entry"
+                              >
+                                <Pencil size={16} />
+                              </button>
+                            )}
+                            {currentUser.role === UserRole.ORG_ADMIN && (
+                              <button
+                                onClick={() => handleDelete(entry.id)}
+                                className="text-red-400 hover:text-err p-1.5 hover:bg-err-soft rounded-full inline-flex transition-colors"
+                                title="Delete Entry"
+                                aria-label="Delete Entry"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            )}
                           </div>
-                        ) : '-'}
-                      </td>
-                      <td className="p-4 text-center text-ink-3" title={(entry.car_seva_sevaks || []).map(u => getSevakInfo(u).name).join(', ')}>
-                        {entry.car_seva ? (
-                          <div className="text-xs">
-                            <span className="text-ok font-bold">Yes</span>
-                            {(entry.car_seva_sevaks || []).length > 0 && <div className="text-ink-2 font-medium max-w-[130px] whitespace-normal">{(entry.car_seva_sevaks || []).map(u => getSevakInfo(u).name).join(', ')}</div>}
-                          </div>
-                        ) : '-'}
-                      </td>
-                      <td className="p-4 max-w-[150px] truncate" title={entry.samuday}>{entry.samuday || '-'}</td>
-                      <td className="p-4">
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold uppercase" style={{ background: '#FFF0E5', color: '#B5602C' }}>
-                          {entry.vihar_type}
-                        </span>
-                      </td>
-                      <td className="p-4 text-center font-bold text-info">
-                        {entry.distance_km}
-                      </td>
-                      <td className="p-4 text-center">
-                        {entry.status !== 'pending' && entry.status !== 'rejected' && (
-                          <a
-                            href={formatWhatsAppLink(entry)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-ok hover:text-ok p-2 hover:bg-ok-soft rounded-full inline-block transition-colors"
-                            title="Share on WhatsApp"
-                          >
-                            <MessageCircle size={18} />
-                          </a>
-                        )}
-                        {currentUser.role === UserRole.ORG_ADMIN && onEdit && (
-                          <button
-                            onClick={() => onEdit(entry)}
-                            className="text-blue-400 hover:text-info p-2 hover:bg-info-soft rounded-full inline-block transition-colors ml-1"
-                            title="Edit Entry"
-                          >
-                            <Pencil size={18} />
-                          </button>
-                        )}
-                        {currentUser.role === UserRole.ORG_ADMIN && (
-                          <button
-                            onClick={() => handleDelete(entry.id)}
-                            className="text-red-400 hover:text-err p-2 hover:bg-err-soft rounded-full inline-block transition-colors ml-1"
-                            title="Delete Entry"
-                          >
-                            <Trash2 size={18} />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -36,7 +36,7 @@ export function BottomNavBar({ items, activeKey, onSelect, trailing, actionKey, 
           role="tablist"
           aria-label="Main navigation"
           className={cn(
-            'relative flex items-center gap-1 p-1.5 rounded-full bg-ink shadow-nav',
+            'relative flex items-center gap-1 p-1.5 rounded-full bg-ink shadow-nav overflow-hidden',
             className,
           )}
         >
@@ -78,8 +78,9 @@ export function BottomNavBar({ items, activeKey, onSelect, trailing, actionKey, 
                   'relative h-[52px] rounded-full flex items-center justify-center outline-none',
                   roomy ? 'min-w-[52px] px-3.5' : 'min-w-[48px] px-3',
                   'focus-visible:ring-2 focus-visible:ring-white/80',
-                  // the selected tab sizes to its label; the others share what is left
-                  active ? 'flex-none' : 'flex-1',
+                  // the selected tab sizes to its label but may shrink (its label then ends in "…"), so a long page
+                  // name such as "Pending Approvals" never pushes the bar past the screen; the others share the rest
+                  active ? 'flex-initial min-w-0 shrink' : 'flex-1',
                 )}
                 style={{ WebkitTapHighlightColor: 'transparent' }}
               >
@@ -90,8 +91,8 @@ export function BottomNavBar({ items, activeKey, onSelect, trailing, actionKey, 
                     style={{ background: '#FBFAF7' }}
                   />
                 )}
-                <motion.span layout="position" className="relative z-10 flex items-center">
-                  <span className={cn('flex transition-colors duration-200 [&>svg]:w-[22px] [&>svg]:h-[22px]', active ? 'text-ink' : 'text-block-seashell/75')}>
+                <motion.span layout="position" className="relative z-10 flex min-w-0 items-center">
+                  <span className={cn('flex shrink-0 transition-colors duration-200 [&>svg]:w-[22px] [&>svg]:h-[22px]', active ? 'text-ink' : 'text-block-seashell/75')}>
                     {item.icon}
                   </span>
                   {/* Opened / closed with a CSS grid-track transition (0fr <-> 1fr) instead of an animated
@@ -100,7 +101,7 @@ export function BottomNavBar({ items, activeKey, onSelect, trailing, actionKey, 
                   <span
                     aria-hidden={!active}
                     className={cn(
-                      'grid transition-[grid-template-columns,opacity,margin] duration-300 ease-out motion-reduce:transition-none',
+                      'grid min-w-0 transition-[grid-template-columns,opacity,margin] duration-300 ease-out motion-reduce:transition-none',
                       active ? 'grid-cols-[1fr] opacity-100 ml-1.5' : 'grid-cols-[0fr] opacity-0 ml-0',
                     )}
                   >

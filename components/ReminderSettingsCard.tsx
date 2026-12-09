@@ -7,6 +7,7 @@ import {
   REMINDER_BANNERS, REMINDER_DEFAULTS, REMINDER_MESSAGE_MAX, REMINDER_MESSAGE_SUGGESTIONS,
   reminderBannerUrl, reminderSettingsService, reminderTitle, useReminderSettings, type ReminderSettings,
 } from '../services/reminderSettings';
+import { siteAsset } from '../services/apiBase';
 
 // Captain's Profile & Settings: the group's "No Vihar Since N Days" reminders — on/off, after how many days, the
 // message and the picture. The rules under "How reminders work" are the ones the daily database job applies
@@ -156,7 +157,7 @@ const ReminderSettingsCard: React.FC<{ user: UserProfile }> = ({ user }) => {
           {/* Picture */}
           <div>
             <p className={label}>Picture line</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Reminder picture">
+            <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Reminder picture line">
               {REMINDER_BANNERS.map(b => {
                 const on = draft.banner === b.key;
                 return (
@@ -166,11 +167,10 @@ const ReminderSettingsCard: React.FC<{ user: UserProfile }> = ({ user }) => {
                     role="radio"
                     aria-checked={on}
                     onClick={() => setDraft(d => ({ ...d, banner: b.key }))}
-                    className={`flex items-start gap-2.5 rounded-xl border p-2 text-left transition-colors ${on ? 'border-brand bg-brand-50' : 'border-line hover:border-brand-200'}`}
+                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-left text-xs font-semibold transition-colors ${on ? 'border-brand bg-brand text-ink' : 'border-brand-100 bg-saffron-50/60 text-ink-2 hover:border-brand-200'}`}
                   >
-                    <img src={reminderBannerUrl(b.key)} alt="" loading="lazy" className="h-10 w-20 shrink-0 rounded-md object-cover" />
-                    <span className="min-w-0 flex-1 text-xs font-semibold leading-snug text-ink">{b.line}</span>
-                    {on && <Check size={15} className="mt-0.5 shrink-0 text-brand-700" />}
+                    {on && <Check size={13} className="shrink-0" />}
+                    {b.line}
                   </button>
                 );
               })}
@@ -195,7 +195,7 @@ const ReminderSettingsCard: React.FC<{ user: UserProfile }> = ({ user }) => {
                     <p className="text-[15px] font-bold leading-snug">{title}</p>
                     <p className="mt-0.5 text-sm text-white/80">{message}</p>
                   </div>
-                  <img src="/notify/large-icon.png" alt="" className="h-10 w-10 shrink-0 rounded-full bg-surface object-contain" />
+                  <img src={siteAsset('/notify/large-icon.png')} alt="" className="h-10 w-10 shrink-0 rounded-full bg-surface object-contain" />
                 </div>
               </div>
               <img src={reminderBannerUrl(draft.banner)} alt="Reminder picture" className="block aspect-[2/1] w-full object-cover" />

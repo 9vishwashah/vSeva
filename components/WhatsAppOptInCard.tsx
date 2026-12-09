@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { dataService } from '../services/dataService';
 import { useToast } from '../context/ToastContext';
+import { BRAND } from '@brand';
 
 // Sevak → Profile: opt in to WhatsApp Vihar reminders. Shown only when the super-admin has switched WhatsApp on
 // for this Sevak's group (and the WhatsApp database step is applied); otherwise it renders nothing.
@@ -38,7 +39,7 @@ const WhatsAppOptInCard: React.FC = () => {
       <div className="min-w-0 flex-1">
         <p className="font-bold text-ink text-sm">WhatsApp Vihar reminders</p>
         <p className="text-xs text-ink-2 mt-0.5 leading-relaxed">
-          Get a reminder on WhatsApp from vSeva when you have not done a Vihar for a while. You can turn it off any time.
+          Get a reminder on WhatsApp from {BRAND.shortName} when you have not done a Vihar for a while. You can turn it off any time.
         </p>
       </div>
       <button type="button" role="switch" aria-checked={status.opted_in} aria-label="WhatsApp Vihar reminders" disabled={busy} onClick={toggle}

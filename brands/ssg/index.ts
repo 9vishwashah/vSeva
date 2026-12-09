@@ -9,4 +9,5 @@ export const BRAND: Brand = {
   logoFull,
   logoPadded: false,
   partnerLogo: null,
+  designerLogo: null,
 };

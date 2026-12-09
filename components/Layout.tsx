@@ -365,14 +365,6 @@ const Layout: React.FC<LayoutProps> = ({
             <LogOut size={16} className="shrink-0" />
             {!sidebarCollapsed && <span>{t('nav.signOut')}</span>}
           </button>
-          {/* Creator Credit - Desktop */}
-          {!sidebarCollapsed && BRAND.designer && (
-            <p className="text-center text-[11px] text-ink-3 mt-2 leading-tight select-none">
-              Designed by{' '}
-              <span className="font-semibold text-ink-3">{BRAND.designer.name}</span>
-              {' '}({BRAND.designer.org})
-            </p>
-          )}
         </div>
       </aside>
 
@@ -416,12 +408,6 @@ const Layout: React.FC<LayoutProps> = ({
             <div key={currentPage} ref={contentRef} className={slideDirRef.current ? `app-slide-${slideDirRef.current}` : undefined}>
               {children}
             </div>
-            {/* Creator credit (mobile): at the end of the page, so it never sits on top of content */}
-            {BRAND.designer && (
-              <p className="md:hidden mt-10 text-center text-[11px] text-ink-3 select-none">
-                Designed by <span className="font-medium">{BRAND.designer.name}</span> ({BRAND.designer.org})
-              </p>
-            )}
           </div>
         </main>
 
