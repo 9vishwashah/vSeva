@@ -3,10 +3,11 @@ import { createPortal } from 'react-dom';
 import { useCacheRefresh } from '../hooks/useCacheRefresh';
 import { UserProfile, ViharEntry, Organization, UserRole, UpcomingVihar } from '../types';
 import { dataService } from '../services/dataService';
-import { Search, Calendar, User, MessageCircle, Trash2, Pencil, X, ArrowRightLeft, Users, Clock, CircleDot, MapPin } from 'lucide-react';
+import { Search, Calendar, User, MessageCircle, Trash2, Pencil, X, ArrowRightLeft, Users, Clock, CircleDot, MapPin, Footprints, Car, Accessibility } from 'lucide-react';
 import { invalidate } from '../services/requestCache';
 import EntryCard from '../components/EntryCard';
 import { BRAND } from '@brand';
+import { Badge, type BadgeTone } from '../components/core';
 import { viharNumbers, viharUpdateText } from '../services/viharShareText';
 import EntriesSkeleton from '../components/EntriesSkeleton';
 import StatusScreen from '../components/StatusScreen';
@@ -53,11 +54,9 @@ const HoverNames: React.FC<{ title: string; names: string[]; children: React.Rea
   );
 };
 
-// Morning and evening Vihars get their own badge colours (sunrise amber / dusk indigo)
-const VIHAR_TYPE_STYLE: Record<string, { background: string; color: string }> = {
-  morning: { background: '#FFF1C9', color: '#8A5300' },
-  evening: { background: '#E4E6FB', color: '#3B4597' },
-};
+// Morning and evening Vihars get their own badge colours (sunrise mustard / dusk lavender)
+const VIHAR_TYPE_TONE: Record<string, BadgeTone> = { morning: 'mustard', evening: 'lavender' };
+const cap = (v?: string | null) => (v ? v.charAt(0).toUpperCase() + v.slice(1) : '-');
 
 interface ViewEntriesProps {
   currentUser: UserProfile;
@@ -318,7 +317,7 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit, onConver
               fixed column widths, From → To together so long place names wrap in one cell) */}
           <div className="hidden md:block bg-surface rounded-card ring-1 ring-inset ring-line overflow-hidden">
             <div className="overflow-auto overscroll-contain max-h-[min(74vh,760px)]">
-              <table className={`w-full ${BRAND.viharEntryExtras ? 'min-w-[1080px]' : 'min-w-[1000px]'} table-fixed text-left text-[13px] text-ink`}>
+              <table className={`w-full ${BRAND.viharEntryExtras ? 'min-w-[1280px]' : 'min-w-[1200px]'} table-fixed text-left text-[13px] text-ink`}>
                 <colgroup>
                   <col className="w-[104px]" />
                   <col />
@@ -364,10 +363,10 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit, onConver
                         <td className="px-3 py-2 whitespace-nowrap">
                           <p className="m-0 font-semibold leading-snug num">{entry.vihar_date ? entry.vihar_date.split('-').reverse().join('-') : '-'}</p>
                           {entry.status === 'pending' && (
-                            <span className="mt-0.5 inline-block px-1.5 py-px rounded text-[10px] font-bold uppercase bg-brand-100 text-brand-700">Pending</span>
+                            <Badge tone="saffron" size="sm" className="mt-0.5 h-5 px-2 text-[11px]">Pending</Badge>
                           )}
                           {entry.status === 'rejected' && (
-                            <span className="mt-0.5 inline-block px-1.5 py-px rounded text-[10px] font-bold uppercase bg-err-soft text-err">Rejected</span>
+                            <Badge tone="pink" size="sm" className="mt-0.5 h-5 px-2 text-[11px]">Rejected</Badge>
                           )}
                         </td>
                         {/* From on the first line, To on the second; each kept to one line (full name on hover) so every
@@ -387,27 +386,21 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit, onConver
                         {BRAND.viharEntryExtras && <td className="px-3 py-2 text-center font-semibold num">{entry.no_mumukshu || <span className="text-ink-3">-</span>}</td>}
                         <td className="px-3 py-2 text-center">
                           <HoverNames title="Sevaks" names={sevakNames}>
-                            <span className="num inline-flex h-6 min-w-[2.25rem] items-center justify-center gap-1 px-2 bg-ok-soft text-ok text-xs font-bold rounded-full">
-                              <User size={12} />{sevakNames.length}
-                            </span>
+                            <Badge tone="tea" size="sm" icon={<Footprints />} className="min-w-[2.75rem]">{sevakNames.length}</Badge>
                           </HoverNames>
                         </td>
-                        {/* Wheelchair / Car Seva: only "Yes" and how many; the names show on hover, like the Sevaks */}
+                        {/* Wheelchair / Car Seva: an icon and how many (one line); the names show on hover, like the Sevaks */}
                         <td className="px-3 py-2 text-center">
                           {entry.wheelchair ? (
                             <HoverNames title="Wheelchair" names={wheelchairNames}>
-                              <span className="num inline-flex h-6 items-center justify-center gap-1 px-2.5 bg-info-soft text-info text-xs font-bold rounded-full">
-                                Yes{wheelchairNames.length > 0 && <span className="opacity-70">· {wheelchairNames.length}</span>}
-                              </span>
+                              <Badge tone="sky" size="sm" icon={<Accessibility />} className="min-w-[2.75rem]">{wheelchairNames.length > 0 ? wheelchairNames.length : null}</Badge>
                             </HoverNames>
                           ) : <span className="text-ink-3">-</span>}
                         </td>
                         <td className="px-3 py-2 text-center">
                           {entry.car_seva ? (
                             <HoverNames title="Car Seva" names={carNames}>
-                              <span className="num inline-flex h-6 items-center justify-center gap-1 px-2.5 bg-ok-soft text-ok text-xs font-bold rounded-full">
-                                Yes{carNames.length > 0 && <span className="opacity-70">· {carNames.length}</span>}
-                              </span>
+                              <Badge tone="pink" size="sm" icon={<Car />} className="min-w-[2.75rem]">{carNames.length > 0 ? carNames.length : null}</Badge>
                             </HoverNames>
                           ) : <span className="text-ink-3">-</span>}
                         </td>
@@ -415,12 +408,12 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit, onConver
                           <p className="m-0 leading-snug truncate" title={entry.samuday}>{entry.samuday || <span className="text-ink-3">-</span>}</p>
                         </td>
                         <td className="px-3 py-2">
-                          <span className="inline-block max-w-full truncate align-middle px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase" style={VIHAR_TYPE_STYLE[(entry.vihar_type || '').toLowerCase()] || { background: '#FFF0E5', color: '#B5602C' }} title={entry.vihar_type}>
-                            {entry.vihar_type}
-                          </span>
+                          <Badge tone={VIHAR_TYPE_TONE[(entry.vihar_type || '').toLowerCase()] || 'plain'} size="sm" title={entry.vihar_type}>
+                            {cap(entry.vihar_type)}
+                          </Badge>
                         </td>
                         <td className="px-3 py-2 text-center">
-                          <span className="num inline-flex h-6 min-w-[2.25rem] items-center justify-center px-2 bg-info-soft text-info text-xs font-bold rounded-full">{entry.distance_km}</span>
+                          <Badge tone="ink" size="sm" className="min-w-[2.75rem]">{entry.distance_km}</Badge>
                         </td>
                         <td className="px-3 py-2">
                           <div className="flex items-center justify-end gap-0.5">

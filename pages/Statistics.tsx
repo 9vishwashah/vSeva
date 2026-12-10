@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+
 import { UserProfile, ViharEntry, UserRole, Organization } from '../types';
 import { dataService } from '../services/dataService';
 import SankalpRing from '../components/SankalpRing';
@@ -12,7 +13,7 @@ import { Trophy, Medal, Flame, UserX, X } from 'lucide-react';
 import Modal from '../components/Modal';
 import Avatar from '../components/Avatar';
 import Skeleton from '../components/Skeleton';
-import { StatBlock, StatBlockSkeleton } from '../components/core';
+import { StatBlock, StatBlockSkeleton, Badge } from '../components/core';
 import StatusScreen from '../components/StatusScreen';
 
 interface StatisticsProps {
@@ -207,7 +208,7 @@ const Statistics: React.FC<StatisticsProps> = ({ currentUser }) => {
         <div>
           <h1 className="display text-[1.7rem] sm:text-[2.3rem] font-extrabold text-ink flex items-center gap-2 flex-wrap">
             Group Analytics
-            <span className="text-[11px] font-extrabold bg-brand-100 text-brand-700 px-2 py-0.5 rounded-full">{selectedVY.label}</span>
+            <Badge tone="saffron" size="sm">{selectedVY.label}</Badge>
           </h1>
           <p className="text-xs text-ink-2">Every number behind your Seva, this Vihar Year</p>
         </div>
@@ -337,7 +338,7 @@ const Statistics: React.FC<StatisticsProps> = ({ currentUser }) => {
           <div className="min-w-0">
             <p className="m-0 display text-[1.35rem] font-extrabold text-ink flex items-center gap-2">
               <UserX size={20} className="shrink-0 text-err" /> No Vihar
-              <span className="num text-[12px] font-bold bg-err-soft text-err px-2 h-6 inline-flex items-center rounded-full">{noViharSevaks.length}</span>
+              <Badge tone="pink" size="sm">{noViharSevaks.length}</Badge>
             </p>
             <p className="m-0 mt-0.5 text-xs text-ink-2">Active Sevaks with no approved Vihar in {selectedVY.label}</p>
           </div>

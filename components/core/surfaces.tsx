@@ -127,6 +127,34 @@ export const Chip: React.FC<{ tone?: StatTone; children: React.ReactNode; classN
   </span>
 );
 
+// Solid pill badge (Lekha blocks): a flat fill from the block palette, the word in normal case, never wraps.
+// One look for every tag in the app: Vihar type, status, counts, roles, aliases.
+export type BadgeTone = 'saffron' | 'sky' | 'mustard' | 'pink' | 'tea' | 'lavender' | 'ink' | 'plain';
+const BADGE: Record<BadgeTone, string> = {
+  saffron: 'bg-brand text-ink',
+  sky: 'bg-block-sky text-ink',
+  mustard: 'bg-block-mustard text-ink',
+  pink: 'bg-block-pink text-ink',
+  tea: 'bg-block-tea text-block-seashell',
+  lavender: 'bg-block-lavender text-ink',
+  ink: 'bg-ink text-block-seashell',
+  plain: 'bg-sunken text-ink-2',
+};
+export const Badge: React.FC<{ tone?: BadgeTone; size?: 'sm' | 'md'; icon?: React.ReactNode; title?: string; className?: string; children?: React.ReactNode }> = ({ tone = 'plain', size = 'md', icon, title, className, children }) => (
+  <span
+    title={title}
+    className={cn(
+      'num inline-flex max-w-full items-center justify-center gap-1 whitespace-nowrap rounded-full font-semibold leading-none',
+      size === 'sm' ? 'h-6 px-2.5 text-[12px]' : 'h-7 px-3 text-[13px]',
+      BADGE[tone],
+      className,
+    )}
+  >
+    {icon && <span className="inline-flex shrink-0 [&>svg]:h-[13px] [&>svg]:w-[13px]">{icon}</span>}
+    {children !== undefined && children !== null && children !== false && <span className="truncate">{children}</span>}
+  </span>
+);
+
 export const ProgressBar: React.FC<{ value: number; max: number; className?: string; tone?: 'ink' | 'brand' }> = ({ value, max, className, tone = 'ink' }) => {
   const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
   return (

@@ -340,21 +340,21 @@ const Layout: React.FC<LayoutProps> = ({
         </nav>
 
         <div className={`p-3 border-t border-line flex-shrink-0 ${sidebarCollapsed ? 'px-2' : ''}`}>
-          <div className={`flex items-center mb-2.5 px-1 ${sidebarCollapsed ? 'flex-col gap-2' : 'justify-between'}`}>
-            <button
-              onClick={() => setCurrentPage('profile')}
-              title={t('nav.myProfile')}
-              className={`flex items-center rounded-lg transition-colors -ml-1 px-1 py-1 ${currentPage === 'profile' ? 'bg-sunken' : 'hover:bg-sunken'} ${sidebarCollapsed ? 'flex-col gap-1' : ''}`}
-            >
-              <Avatar name={userName || userInitials} url={avatarUrl} size={28} className="text-xs" />
-              {!sidebarCollapsed && (
-                <div className="ml-2.5 text-left">
-                  <p className="text-[13px] font-semibold leading-tight text-ink">{t('nav.account')}</p>
-                  <p className="text-[12px] text-ink-3 capitalize leading-tight">{role === UserRole.ORG_ADMIN ? t('nav.captain') : t('nav.sevak')}</p>
-                </div>
-              )}
-            </button>
-          </div>
+          {/* The signed-in person, full width: their name, then Captain / Sevak (opens Profile & Settings) */}
+          <button
+            onClick={() => setCurrentPage('profile')}
+            title={sidebarCollapsed ? (userName || t('nav.myProfile')) : t('nav.myProfile')}
+            className={`mb-2.5 flex w-full min-w-0 items-center rounded-2xl ring-1 ring-inset transition-colors ${currentPage === 'profile' ? 'bg-brand-100 ring-brand-200' : 'bg-surface ring-line hover:bg-brand-50'} ${sidebarCollapsed ? 'justify-center p-1.5' : 'gap-2.5 px-2.5 py-2'}`}
+          >
+            <Avatar name={userName || userInitials} url={avatarUrl} size={32} className="text-xs" />
+            {!sidebarCollapsed && (
+              <div className="min-w-0 flex-1 text-left">
+                <p className="m-0 truncate text-[14px] font-semibold leading-tight text-ink">{userName || t('nav.account')}</p>
+                <p className="m-0 mt-0.5 text-[12px] capitalize leading-tight text-ink-3">{role === UserRole.ORG_ADMIN ? t('nav.captain') : t('nav.sevak')}</p>
+              </div>
+            )}
+            {!sidebarCollapsed && <ChevronRight size={16} className="shrink-0 text-ink-3" aria-hidden="true" />}
+          </button>
           {/* Language: one compact dropdown instead of three pills squeezed beside the account name */}
           {!sidebarCollapsed && <LanguageDropdown placement="top" block className="mb-2.5" />}
           <button

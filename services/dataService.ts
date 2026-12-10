@@ -173,8 +173,15 @@ export const dataService = {
     // group", and the change check then kept that copy, so the Profile and ID card showed the group's ID instead
     // of its name. The fetch now throws on failure (getCached never caches a failure) and this returns null
     // without saving it. The key has a version so copies saved by the old code are not read.
-    return getCached(`org:v2:${orgId}`, async () => {
+    return getCached(`org:v3:${orgId}`, async () => {
       // vice_captain_mobile needs scripts/add_vice_captain_mobile.sql: until then read without it
+      const { data: withPin, error: pinError } = await supabase
+        .from('organizations')
+        .select('id, name, city, town, pincode, created_by, vice_captain_name, vice_captain_mobile')
+        .eq('id', orgId)
+        .single();
+      if (!pinError) return withPin as Organization;
+
       const { data, error } = await supabase
         .from('organizations')
         .select('id, name, city, town, created_by, vice_captain_name, vice_captain_mobile')
@@ -207,7 +214,7 @@ export const dataService = {
     });
   },
 
-  async updateOrgLeadership(updates: { captainName?: string; viceCaptainName?: string; viceCaptainMobile?: string; captainMobile?: string; groupName?: string; city?: string }): Promise<void> {
+  async updateOrgLeadership(updates: { captainName?: string; viceCaptainName?: string; viceCaptainMobile?: string; captainMobile?: string; groupName?: string; city?: string; town?: string; pincode?: string }): Promise<void> {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) throw new Error('Admin session required. Please login again.');
 

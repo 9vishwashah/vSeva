@@ -19,6 +19,7 @@ import { useToast } from '../context/ToastContext';
 import CircularProgressBar from '../components/CircularProgressBar';
 import Skeleton from '../components/Skeleton';
 import Avatar from '../components/Avatar';
+import { Badge } from '../components/core';
 import Modal from '../components/Modal';
 import StatusScreen from '../components/StatusScreen';
 import { toLocalDateKey } from '../services/dateUtils';
@@ -516,9 +517,9 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
           <p className="text-xs text-ink-2">Add Sevaks, share their login, open a profile or send a Vihar reminder</p>
         </div>
         {!loadingSevaks && (
-          <span className="mb-0.5 shrink-0 text-xs font-bold text-brand-700 bg-brand-100 px-2.5 py-1 rounded-full whitespace-nowrap">
+          <Badge tone="tea" className="mb-0.5 shrink-0">
             {sevaks.length} {sevaks.length === 1 ? 'Member' : 'Members'}
-          </span>
+          </Badge>
         )}
       </div>
 
@@ -583,7 +584,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
                 >
                   {o.label}
                   {o.key === 'noVihar' && (
-                    <span className={`num inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${on ? 'bg-surface/20 text-surface' : 'bg-err-soft text-err'}`}>{noViharCount}</span>
+                    <span className={`num inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${on ? 'bg-surface/20 text-surface' : 'bg-block-pink text-ink'}`}>{noViharCount}</span>
                   )}
                 </button>
               );
@@ -622,9 +623,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
                       {/* Top Line: Sr No + Name + Last Seen */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="num text-[12px] font-semibold text-ink-2 bg-sunken h-6 px-2 inline-flex items-center rounded-full whitespace-nowrap flex-shrink-0">
-                            #{serialById[sevak.id] ?? index + 1}
-                          </span>
+                          <Badge tone="ink" size="sm" className="shrink-0">#{serialById[sevak.id] ?? index + 1}</Badge>
                           <h3 className="text-[16px] font-semibold text-ink truncate group-hover:text-brand-700 transition-colors">
                             {sevak.full_name}
                           </h3>
@@ -666,13 +665,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
                         {/* Alias: many groups know Sevaks by it (e.g. a register number "VP 47"), so it gets its own
                             badge that never gets cut off by a long name */}
                         {sevak.alias && (
-                          <span
-                            className="shrink-0 max-w-[45%] h-9 px-3 inline-flex items-center gap-1.5 rounded-full bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100"
-                            title={`Alias: ${sevak.alias}`}
-                          >
-                            <Tag size={13} className="shrink-0" aria-hidden="true" />
-                            <span className="num truncate text-[13px] font-bold">{sevak.alias}</span>
-                          </span>
+                          <Badge tone="mustard" icon={<Tag aria-hidden="true" />} title={`Alias: ${sevak.alias}`} className="h-9 max-w-[45%] shrink-0 px-3.5">{sevak.alias}</Badge>
                         )}
                         <a
                           href={`https://wa.me/91${sevak.mobile}?text=${generateViharReminderMessage(sevak)}`}
@@ -853,7 +846,6 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
           const editing = editingId === selectedSevak.id;
           const missing = getMissingProfileFields(selectedSevak);
           const modalPct = getProfileCompletion(selectedSevak);
-          const pctColor = modalPct === 100 ? { bg: '#dcfce7', text: '#16a34a' } : modalPct >= 50 ? { bg: '#fef3c7', text: '#d97706' } : { bg: '#fee2e2', text: '#dc2626' };
           const joined = selectedSevak.created_at && !isNaN(new Date(selectedSevak.created_at).getTime())
             ? new Date(selectedSevak.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
             : null;
@@ -874,7 +866,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
             <div className="px-5 py-4 overflow-y-auto flex-1">
               {showIdCard ? (
                  <div className="flex flex-col items-center justify-center py-3 min-h-[40vh]">
-                    <IDCardBadge user={selectedSevak} orgName={orgDetails?.name || ''} orgCity={orgDetails?.city || orgDetails?.town || null} />
+                    <IDCardBadge user={selectedSevak} orgName={orgDetails?.name || ''} orgCity={orgDetails?.city || null} orgTown={orgDetails?.town || null} orgPincode={orgDetails?.pincode || null} />
                     <p className="text-xs text-ink-2 mt-4 text-center max-w-xs print:hidden">
                         Print this badge. Scanning the QR code will verify the identity.
                     </p>
@@ -899,7 +891,7 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
                         ) : (
                           <span className={`font-bold ${selectedSevak.gender === 'Female' ? 'text-pink-600' : 'text-info'}`}>{selectedSevak.gender || 'Unknown'}</span>
                         )}
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold" style={{ background: pctColor.bg, color: pctColor.text }}>Profile {modalPct}%</span>
+                        <Badge size="sm" tone={modalPct === 100 ? 'tea' : modalPct >= 50 ? 'mustard' : 'pink'}>Profile {modalPct}%</Badge>
                       </div>
                       {joined && <p className="mt-0.5 text-[11px] text-ink-3">Joined {joined}</p>}
                     </div>

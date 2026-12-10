@@ -143,6 +143,8 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
     const [captainMobile, setCaptainMobile] = useState(user.mobile || '');
     const [groupName, setGroupName] = useState(orgDetails?.name || '');
     const [groupCity, setGroupCity] = useState(orgDetails?.city || '');
+    const [groupTown, setGroupTown] = useState(orgDetails?.town || '');
+    const [groupPincode, setGroupPincode] = useState(orgDetails?.pincode || '');
     const [editingOrg, setEditingOrg] = useState(false);
 
     // Back to what is stored (on load, after saving, or on Cancel)
@@ -153,8 +155,10 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
         setCaptainMobile(user.mobile || '');
         setGroupName(orgDetails?.name || '');
         setGroupCity(orgDetails?.city || '');
+        setGroupTown(orgDetails?.town || '');
+        setGroupPincode(orgDetails?.pincode || '');
     };
-    useEffect(resetOrgFields, [user.full_name, user.mobile, orgDetails?.name, orgDetails?.city, orgDetails?.vice_captain_name, orgDetails?.vice_captain_mobile]);
+    useEffect(resetOrgFields, [user.full_name, user.mobile, orgDetails?.name, orgDetails?.city, orgDetails?.town, orgDetails?.pincode, orgDetails?.vice_captain_name, orgDetails?.vice_captain_mobile]);
 
     const handleSave = async () => {
         if (editForm.emergency_number && editForm.emergency_number.replace(/\D/g, '').length !== 10) {
@@ -218,7 +222,9 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
             || viceCaptainMobile !== (orgDetails?.vice_captain_mobile || '')
             || captainMobile !== (user.mobile || '')
             || groupName.trim() !== (orgDetails?.name || '').trim()
-            || groupCity.trim() !== (orgDetails?.city || '').trim());
+            || groupCity.trim() !== (orgDetails?.city || '').trim()
+            || groupTown.trim() !== (orgDetails?.town || '').trim()
+            || groupPincode !== (orgDetails?.pincode || ''));
 
     const handleSaveOrgDetails = async () => {
         if (!captainName.trim()) {
@@ -237,6 +243,10 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
             showToast('Group name is required', 'error');
             return;
         }
+        if (groupPincode && !/^[1-9][0-9]{5}$/.test(groupPincode)) {
+            showToast('Pin code must be 6 digits', 'error');
+            return;
+        }
         setIsSaving(true);
         try {
             // only what changed is sent
@@ -247,6 +257,8 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
                 ...(captainMobile !== (user.mobile || '') ? { captainMobile } : {}),
                 ...(groupName.trim() !== (orgDetails?.name || '').trim() ? { groupName: groupName.trim() } : {}),
                 ...(groupCity.trim() !== (orgDetails?.city || '').trim() ? { city: groupCity.trim() } : {}),
+                ...(groupTown.trim() !== (orgDetails?.town || '').trim() ? { town: groupTown.trim() } : {}),
+                ...(groupPincode !== (orgDetails?.pincode || '') ? { pincode: groupPincode } : {}),
             });
             showToast('Organization details updated!', 'success');
             setEditingOrg(false);
@@ -692,7 +704,7 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
                             { label: 'Vice Captain Name', value: orgDetails?.vice_captain_name },
                             { label: 'Vice Captain Mobile Number', value: orgDetails?.vice_captain_mobile },
                             { label: 'Group Name', value: orgName },
-                            { label: 'City', value: [orgDetails?.city, orgDetails?.town].filter(Boolean).join(', ') },
+                            { label: 'Town, City, Pin code', value: [[orgDetails?.town, orgDetails?.city].filter(Boolean).join(', '), orgDetails?.pincode].filter(Boolean).join(' ') },
                             { label: 'Vihar Year Duration', value: `${currentVY.start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} – ${currentVY.end.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} (${currentVY.label})` },
                         ].map(row => (
                             <div key={row.label} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-4 px-4 py-3">
@@ -733,8 +745,16 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
                             <input type="text" maxLength={120} value={groupName} onChange={e => setGroupName(e.target.value)} placeholder="e.g. Vihar Seva Group" className={fieldInputClass} />
                         </div>
                         <div>
+                            <label className={fieldLabelClass}>Town / Area</label>
+                            <input type="text" maxLength={80} value={groupTown} onChange={e => setGroupTown(e.target.value)} placeholder="e.g. Vashi" className={fieldInputClass} />
+                        </div>
+                        <div>
                             <label className={fieldLabelClass}>City</label>
-                            <input type="text" maxLength={80} value={groupCity} onChange={e => setGroupCity(e.target.value)} placeholder="e.g. Vashi, Navi Mumbai" className={fieldInputClass} />
+                            <input type="text" maxLength={80} value={groupCity} onChange={e => setGroupCity(e.target.value)} placeholder="e.g. Navi Mumbai" className={fieldInputClass} />
+                        </div>
+                        <div>
+                            <label className={fieldLabelClass}>Pin code</label>
+                            <input type="text" inputMode="numeric" maxLength={6} value={groupPincode} onChange={e => setGroupPincode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6 digits, shown on Sevak ID cards" className={fieldInputClass} />
                         </div>
                         <div className="sm:col-span-2 flex gap-3 pt-1">
                             <button type="button" onClick={() => { resetOrgFields(); setEditingOrg(false); }} disabled={isSaving} className="flex-1 h-12 rounded-full text-[15px] font-semibold bg-surface ring-1 ring-inset ring-line text-ink disabled:opacity-50">
@@ -917,7 +937,7 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ user, orgDetails, onPro
                         </button>
                     </div>
                     <div className="flex flex-col items-center justify-center min-h-[50vh]">
-                        <IDCardBadge user={user} orgName={orgName} orgCity={orgDetails?.city || orgDetails?.town || fallbackOrg?.city || null} />
+                        <IDCardBadge user={user} orgName={orgName} orgCity={orgDetails?.city || fallbackOrg?.city || null} orgTown={orgDetails?.town || null} orgPincode={orgDetails?.pincode || null} />
                     </div>
                 </div>
             )}

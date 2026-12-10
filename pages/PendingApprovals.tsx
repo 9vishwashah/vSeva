@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Badge } from '../components/core';
 import { UserProfile, ViharEntry } from '../types';
 import { dataService } from '../services/dataService';
 import { useToast } from '../context/ToastContext';
@@ -117,10 +118,7 @@ const PendingApprovals: React.FC<PendingApprovalsProps> = ({ currentUser, onEdit
                     </h1>
                     <p className="text-xs text-ink-2">Review Vihar entries submitted by Sevaks before they become official</p>
                 </div>
-                <span className="shrink-0 flex items-center gap-1.5 text-xs font-bold bg-brand-100 text-brand-700 px-3 py-1 rounded-full">
-                    <Clock size={13} />
-                    {entries.length} Pending Review
-                </span>
+                <Badge tone="saffron" icon={<Clock />} className="shrink-0">{entries.length} Pending Review</Badge>
             </div>
 
             {entries.length === 0 ? (

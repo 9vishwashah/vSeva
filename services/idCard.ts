@@ -73,7 +73,12 @@ export interface IdCardData {
   gender?: string | null;
   bloodGroup?: string | null;
   groupName: string;
-  city?: string | null;
+  city?: string | null;     // the group's place line: "Town, City"
+  mobile?: string | null;   // the Sevak's mobile, printed under the name
+  generatedAt?: Date;       // printed at the bottom: when this copy was made
+  // 'side' (vSeva): logo with the brand name under it on the left of the header, the photo on its right.
+  // Default: logo + brand name + "VIHAR SEVA ID CARD" in a row, the photo centred over the header's edge.
+  layout?: 'side' | 'centre';
   idText: string;          // printed small at the bottom (the username)
   verifyUrl: string;       // what the QR opens
   host: string;            // e.g. vseva.vjas.in
@@ -84,6 +89,7 @@ export interface IdCardAssets {
   logo: HTMLImageElement | null;
   photo: HTMLImageElement | null;
   qr: HTMLImageElement | null;
+  mark?: HTMLImageElement | null; // maker's logo for the footer (vSeva: VJAS); without it the footer shows the host
 }
 
 const FONT = 'Manrope, "Noto Sans Gujarati", "Noto Sans Devanagari", Roboto, "Segoe UI", system-ui, sans-serif';
@@ -126,18 +132,19 @@ async function waitForFonts() {
   await Promise.race([Promise.all(loads), new Promise(r => window.setTimeout(r, 2500))]);
 }
 
-export async function loadIdCardAssets(logoUrl: string, photoUrl: string | null | undefined, verifyUrl: string): Promise<IdCardAssets> {
+export async function loadIdCardAssets(logoUrl: string, photoUrl: string | null | undefined, verifyUrl: string, markUrl?: string | null): Promise<IdCardAssets> {
   // the QR as crisp vector art (same encoder as the old card), drawn as an image
   let qrSvg = renderToStaticMarkup(createElement(QRCodeSVG, { value: verifyUrl, size: 512, level: 'M', marginSize: 0, bgColor: '#FFFFFF', fgColor: '#1D1D1B' }));
   // an SVG loaded as an image needs its namespace, which React leaves out
   if (!/xmlns=/.test(qrSvg)) qrSvg = qrSvg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-  const [logo, photo, qr] = await Promise.all([
+  const [logo, photo, qr, mark] = await Promise.all([
     loadImage(logoUrl),
     photoUrl ? loadImage(photoUrl, true) : Promise.resolve(null),
     loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvg)}`),
+    markUrl ? loadImage(markUrl) : Promise.resolve(null),
     waitForFonts(),
   ]);
-  return { logo, photo: photo && canExport(photo) ? photo : null, qr };
+  return { logo, photo: photo && canExport(photo) ? photo : null, qr, mark };
 }
 
 // ------------------------------------------------------------------------------------------------ drawing helpers
@@ -266,75 +273,98 @@ export function renderIdCard(canvas: HTMLCanvasElement, d: IdCardData, a: IdCard
   ctx.save();
   roundRect(ctx, 0, 0, ID_W, ID_H, R); ctx.clip();
 
+  const side = d.layout === 'side';
   // body + header band
   ctx.fillStyle = t.body; ctx.fillRect(0, 0, ID_W, ID_H);
-  const BAND = 440;
+  const BAND = side ? 400 : 440;
   const g = ctx.createLinearGradient(0, 0, ID_W, BAND);
   g.addColorStop(0, t.band[0]); g.addColorStop(1, t.band[1]);
   ctx.fillStyle = g; ctx.fillRect(0, 0, ID_W, BAND);
   pattern(ctx, t, BAND);
 
-  // header: logo tile + brand name + card title
-  const tile = 132;
-  roundRect(ctx, 72, 68, tile, tile, 36);
-  ctx.fillStyle = '#FFFFFF'; ctx.fill();
-  if (t.id === 'paper') { ctx.lineWidth = 3; ctx.strokeStyle = '#DDD5C7'; ctx.stroke(); }
-  if (a.logo) {
-    const b = visibleBounds(a.logo);
-    const k = Math.min((tile - 26) / b.sw, (tile - 26) / b.sh);
-    ctx.drawImage(a.logo, b.sx, b.sy, b.sw, b.sh, 72 + (tile - b.sw * k) / 2, 68 + (tile - b.sh * k) / 2, b.sw * k, b.sh * k);
-  }
-  ctx.fillStyle = t.bandInk; ctx.textAlign = 'left';
-  const brand = fitLines(ctx, d.brandName, 800, DISPLAY, 58, 36, ID_W - 72 - tile - 36 - 72, 1);
-  ctx.font = font(800, brand.px, DISPLAY);
-  ctx.fillText(brand.lines[0], 72 + tile + 36, 68 + 66);
-  ctx.font = font(700, 26);
-  ctx.globalAlpha = 0.85;
-  spaced(ctx, 'VIHAR SEVA ID CARD', 72 + tile + 38, 68 + 112, 5, 'left');
-  ctx.globalAlpha = 1;
+  const drawPhoto = (cxp: number, cyp: number, PH: number) => {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
+    ctx.beginPath(); ctx.arc(cxp, cyp, PH / 2 + 14, 0, Math.PI * 2); ctx.fillStyle = t.body; ctx.fill();
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(cxp, cyp, PH / 2 + 8, 0, Math.PI * 2); ctx.fillStyle = t.accent; ctx.fill();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cxp, cyp, PH / 2 - 2, 0, Math.PI * 2); ctx.clip();
+    const px = cxp - PH / 2, py = cyp - PH / 2;
+    if (a.photo) {
+      const k = Math.max(PH / a.photo.naturalWidth, PH / a.photo.naturalHeight);
+      const w = a.photo.naturalWidth * k, h = a.photo.naturalHeight * k;
+      ctx.drawImage(a.photo, px + (PH - w) / 2, py + (PH - h) / 2, w, h);
+    } else {
+      ctx.fillStyle = t.chipBg; ctx.fillRect(px, py, PH, PH);
+      ctx.fillStyle = t.accent; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = font(800, PH * 0.39, DISPLAY);
+      ctx.fillText(initials(d.fullName), cxp, cyp + 6);
+      ctx.textBaseline = 'alphabetic';
+    }
+    ctx.restore();
+  };
 
-  // photo (or initials), overlapping the header's bottom edge
-  const PH = 330, px = (ID_W - PH) / 2, py = BAND - PH / 2 - 10;
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
-  ctx.beginPath(); ctx.arc(ID_W / 2, py + PH / 2, PH / 2 + 14, 0, Math.PI * 2); ctx.fillStyle = t.body; ctx.fill();
-  ctx.restore();
-  ctx.beginPath(); ctx.arc(ID_W / 2, py + PH / 2, PH / 2 + 8, 0, Math.PI * 2); ctx.fillStyle = t.accent; ctx.fill();
-  ctx.save();
-  ctx.beginPath(); ctx.arc(ID_W / 2, py + PH / 2, PH / 2 - 2, 0, Math.PI * 2); ctx.clip();
-  if (a.photo) {
-    const k = Math.max(PH / a.photo.naturalWidth, PH / a.photo.naturalHeight);
-    const w = a.photo.naturalWidth * k, h = a.photo.naturalHeight * k;
-    ctx.drawImage(a.photo, px + (PH - w) / 2, py + (PH - h) / 2, w, h);
+  const drawLogoTile = (x: number, y0: number, tile: number) => {
+    roundRect(ctx, x, y0, tile, tile, tile * 0.27);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    if (t.id === 'paper') { ctx.lineWidth = 3; ctx.strokeStyle = '#DDD5C7'; ctx.stroke(); }
+    if (a.logo) {
+      const b = visibleBounds(a.logo);
+      const k = Math.min((tile - 26) / b.sw, (tile - 26) / b.sh);
+      ctx.drawImage(a.logo, b.sx, b.sy, b.sw, b.sh, x + (tile - b.sw * k) / 2, y0 + (tile - b.sh * k) / 2, b.sw * k, b.sh * k);
+    }
+  };
+
+  let y: number;
+  if (side) {
+    // left: logo tile, the brand name under it; right: the photo
+    const tile = 170, lx = 80, ly = 70;
+    drawLogoTile(lx, ly, tile);
+    ctx.fillStyle = t.bandInk; ctx.textAlign = 'center';
+    const brand = fitLines(ctx, d.brandName, 800, DISPLAY, 64, 40, 360, 1);
+    ctx.font = font(800, brand.px, DISPLAY);
+    ctx.fillText(brand.lines[0], lx + tile / 2, ly + tile + 78);
+    const PH = 290;
+    drawPhoto(ID_W - 80 - PH / 2 - 14, BAND / 2 + 4, PH);
+    y = BAND + 120;
   } else {
-    ctx.fillStyle = t.chipBg; ctx.fillRect(px, py, PH, PH);
-    ctx.fillStyle = t.accent; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = font(800, 130, DISPLAY);
-    ctx.fillText(initials(d.fullName), ID_W / 2, py + PH / 2 + 6);
-    ctx.textBaseline = 'alphabetic';
+    // header: logo tile + brand name + card title
+    const tile = 132;
+    drawLogoTile(72, 68, tile);
+    ctx.fillStyle = t.bandInk; ctx.textAlign = 'left';
+    const brand = fitLines(ctx, d.brandName, 800, DISPLAY, 58, 36, ID_W - 72 - tile - 36 - 72, 1);
+    ctx.font = font(800, brand.px, DISPLAY);
+    ctx.fillText(brand.lines[0], 72 + tile + 36, 68 + 66);
+    ctx.font = font(700, 26);
+    ctx.globalAlpha = 0.85;
+    spaced(ctx, 'VIHAR SEVA ID CARD', 72 + tile + 38, 68 + 112, 5, 'left');
+    ctx.globalAlpha = 1;
+    // photo (or initials), overlapping the header's bottom edge
+    const PH = 330, py = BAND - PH / 2 - 10;
+    drawPhoto(ID_W / 2, py + PH / 2, PH);
+    y = py + PH + 110;
   }
-  ctx.restore();
 
   // name
-  let y = py + PH + 110;
   ctx.textAlign = 'center'; ctx.fillStyle = t.ink;
   const nm = fitLines(ctx, d.fullName.trim(), 800, DISPLAY, 92, 54, ID_W - 150, 2);
   ctx.font = font(800, nm.px, DISPLAY);
   nm.lines.forEach((l, i) => ctx.fillText(l, ID_W / 2, y + i * nm.px * 1.08));
   y += (nm.lines.length - 1) * nm.px * 1.08 + 46;
 
-  // chips: role, gender, blood group (measured first, then centred as one row)
-  const chips: { text: string; o?: { bg?: string; ink?: string; line?: string } }[] = [{ text: d.role.toUpperCase() }];
-  if (d.gender) chips.push({ text: d.gender.toUpperCase() });
-  if (d.bloodGroup) chips.push({ text: `BLOOD ${d.bloodGroup.toUpperCase()}`, o: { bg: t.id === 'night' ? '#3A1F1F' : '#FDEBEC', ink: t.id === 'night' ? '#FF9C9C' : '#B42318', line: t.id === 'night' ? '#5A2E2E' : '#F4C4C4' } });
-  ctx.font = font(800, 30);
-  const widths = chips.map(c => [...c.text].reduce((s, ch) => s + ctx.measureText(ch).width, 0) + 3 * Math.max(0, [...c.text].length - 1) + 56);
-  const gap = 18;
-  let cx = (ID_W - (widths.reduce((s, w) => s + w, 0) + gap * (chips.length - 1))) / 2;
-  chips.forEach((c, i) => { chip(ctx, c.text, cx, y, t, c.o); cx += widths[i] + gap; });
-  y += 64 + 62;
+  // mobile number (no role / gender / blood group tags on the card)
+  const mob = (d.mobile || '').replace(/\D/g, '').slice(-10);
+  if (mob.length === 10) {
+    ctx.textAlign = 'center'; ctx.fillStyle = t.ink;
+    ctx.font = font(700, 44);
+    ctx.fillText(`+91 ${mob.slice(0, 5)} ${mob.slice(5)}`, ID_W / 2, y + 22);
+    y += 22 + 84;
+  } else {
+    y += 40;
+  }
 
-  // group and city
+  // Sangh (group) name, then its town and city
   ctx.textAlign = 'center'; ctx.fillStyle = t.ink2;
   const grp = fitLines(ctx, d.groupName, 700, FONT, 44, 32, ID_W - 160, 2);
   ctx.font = font(700, grp.px);
@@ -350,7 +380,7 @@ export function renderIdCard(canvas: HTMLCanvasElement, d: IdCardData, a: IdCard
   // QR, in the space left above the footer
   const FOOT = 128;
   // as large as the space allows (up to 460 px), centred in it
-  const room = ID_H - FOOT - 118 - (y + 76);
+  const room = ID_H - FOOT - 160 - (y + 76);
   const qrSize = Math.max(300, Math.min(460, room));
   const qrTop = y + 76 + Math.max(0, (room - qrSize) / 2);
   const tileP = 26;
@@ -360,15 +390,30 @@ export function renderIdCard(canvas: HTMLCanvasElement, d: IdCardData, a: IdCard
   ctx.lineWidth = 4; ctx.strokeStyle = t.id === 'night' ? t.accent : t.chipLine; ctx.stroke();
   if (a.qr) ctx.drawImage(a.qr, qx, qrTop, qrSize, qrSize);
   ctx.fillStyle = t.ink2; ctx.font = font(800, 26); ctx.textAlign = 'center';
-  spaced(ctx, 'SCAN TO VERIFY', ID_W / 2, qrTop + qrSize + tileP + 52, 6);
+  spaced(ctx, 'SCAN TO CONTACT', ID_W / 2, qrTop + qrSize + tileP + 52, 6);
+  if (d.generatedAt) {
+    const g = d.generatedAt;
+    const when = `${g.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}, ${g.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase()}`;
+    ctx.font = font(600, 24); ctx.globalAlpha = 0.75; ctx.textAlign = 'center'; ctx.fillStyle = t.ink2;
+    ctx.fillText(`Generated on ${when}`, ID_W / 2, qrTop + qrSize + tileP + 96);
+    ctx.globalAlpha = 1;
+  }
 
-  // footer strip: ID and website
-  ctx.fillStyle = t.footer; ctx.fillRect(0, ID_H - FOOT, ID_W, FOOT);
-  ctx.fillStyle = t.footerInk; ctx.textBaseline = 'middle';
-  ctx.font = font(700, 30); ctx.textAlign = 'left';
-  ctx.fillText(ellipsize(ctx, `ID · ${d.idText}`, ID_W / 2 - 40), 72, ID_H - FOOT / 2);
-  ctx.textAlign = 'right'; ctx.font = font(800, 30);
-  ctx.fillText(ellipsize(ctx, d.host, ID_W / 2 - 40), ID_W - 72, ID_H - FOOT / 2);
+  // footer strip: no ID text. With the maker's logo (vSeva: VJAS) the strip takes the logo's own colours: a pale
+  // VJAS green with an orange-to-green line on top, the logo centred. Without it (SSG): the website, centred.
+  ctx.textBaseline = 'middle';
+  if (a.mark) {
+    ctx.fillStyle = '#F2F8E8'; ctx.fillRect(0, ID_H - FOOT, ID_W, FOOT);
+    const line = ctx.createLinearGradient(0, 0, ID_W, 0);
+    line.addColorStop(0, '#F57000'); line.addColorStop(1, '#6FB000');
+    ctx.fillStyle = line; ctx.fillRect(0, ID_H - FOOT, ID_W, 8);
+    const mh = 62, mw = Math.min(320, (a.mark.width / a.mark.height) * mh);
+    ctx.drawImage(a.mark, (ID_W - mw) / 2, ID_H - FOOT / 2 - mh / 2 + 4, mw, mh);
+  } else {
+    ctx.fillStyle = t.footer; ctx.fillRect(0, ID_H - FOOT, ID_W, FOOT);
+    ctx.fillStyle = t.footerInk; ctx.textAlign = 'center'; ctx.font = font(800, 30);
+    ctx.fillText(ellipsize(ctx, d.host, ID_W - 144), ID_W / 2, ID_H - FOOT / 2);
+  }
   ctx.textBaseline = 'alphabetic';
 
   ctx.restore();

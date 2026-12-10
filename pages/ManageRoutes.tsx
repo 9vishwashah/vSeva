@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Badge } from '../components/core';
 import { dataService } from '../services/dataService';
 import { UserProfile, AreaRoute } from '../types';
 import { Plus, Trash2, Save, Map, Search, ArrowRight, Table, Pencil, X, Check, Navigation, Tag } from 'lucide-react';
@@ -273,9 +274,9 @@ const ManageRoutes: React.FC<ManageRoutesProps> = ({ currentUser }) => {
                     </h1>
                     <p className="text-xs text-ink-2">Configure area distances for Vihar calculations</p>
                     {!loading && (
-                        <span className="mt-2 inline-block bg-brand-100 text-brand-700 text-xs font-bold px-3 py-1 rounded-full">
+                        <Badge tone="tea" className="mt-2">
                             {existingRoutes.length} {existingRoutes.length === 1 ? 'Route' : 'Routes'}
-                        </span>
+                        </Badge>
                     )}
                 </div>
                 {/* Tab switcher */}
@@ -302,13 +303,13 @@ const ManageRoutes: React.FC<ManageRoutesProps> = ({ currentUser }) => {
             </div>
 
             {activeTab === 'add' && (
-                <div className="bg-surface rounded-2xl shadow-xl border border-line overflow-hidden">
+                <div className="bg-surface rounded-card ring-1 ring-inset ring-line overflow-hidden">
 
-                    <div className="p-6">
+                    <div className="p-5 sm:p-6">
                         <div className="space-y-4">
                             {/* Headers */}
                             {/* Headers - Hidden on Mobile */}
-                            <div className="hidden md:grid grid-cols-12 gap-4 text-xs font-bold text-ink-3 uppercase tracking-wider mb-2 px-2">
+                            <div className="hidden md:grid grid-cols-12 gap-4 text-sm font-medium text-ink-2 mb-1 px-3">
                                 <div className="col-span-5 md:col-span-4">From Area</div>
                                 <div className="col-span-1 hidden md:block text-center"></div>
                                 <div className="col-span-5 md:col-span-4">To Area</div>
@@ -317,21 +318,21 @@ const ManageRoutes: React.FC<ManageRoutesProps> = ({ currentUser }) => {
                             </div>
 
                             {tempRoutes.map((route, index) => (
-                                <div key={route.id} className="flex flex-col md:grid md:grid-cols-12 gap-3 md:gap-4 items-stretch md:items-center bg-sunken/60 p-4 md:p-2 rounded-xl group hover:bg-surface hover:shadow-md transition-all border border-line md:border-transparent hover:border-line relative">
+                                <div key={route.id} className="flex flex-col md:grid md:grid-cols-12 gap-3 md:gap-4 items-stretch md:items-center bg-sunken/50 p-4 md:p-3 rounded-[22px] group transition-colors relative">
 
                                     {/* Mobile helper label */}
                                     <div className="md:hidden absolute top-2 right-2 text-xs text-ink-3 font-mono">#{index + 1}</div>
 
                                     {/* From */}
                                     <div className="w-full md:col-span-4 relative">
-                                        <label className="text-xs font-bold text-ink-3 mb-1 block md:hidden">From</label>
+                                        <label className="text-sm font-medium text-ink-2 mb-1.5 block md:hidden">From</label>
                                         <div className="relative">
-                                            <MapPin size={14} className="absolute left-3 top-3 text-ink-3" />
+                                            <MapPin size={15} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-3" />
                                             <input
                                                 type="text"
                                                 placeholder="Start Location"
                                                 list="area-suggestions"
-                                                className="w-full pl-9 p-2 rounded-lg border border-line text-sm focus:ring-2 focus:ring-brand outline-none uppercase"
+                                                className="w-full pl-10 pr-4 h-11 rounded-full bg-white ring-1 ring-inset ring-line text-[15px] text-ink placeholder:text-ink-3/70 focus:ring-2 focus:ring-ink outline-none uppercase"
                                                 value={route.from_name}
                                                 onChange={e => updateRow(route.id, 'from_name', e.target.value.toUpperCase())}
                                             />
@@ -345,14 +346,14 @@ const ManageRoutes: React.FC<ManageRoutesProps> = ({ currentUser }) => {
 
                                     {/* To */}
                                     <div className="w-full md:col-span-4 relative">
-                                        <label className="text-xs font-bold text-ink-3 mb-1 block md:hidden">To</label>
+                                        <label className="text-sm font-medium text-ink-2 mb-1.5 block md:hidden">To</label>
                                         <div className="relative">
-                                            <MapPin size={14} className="absolute left-3 top-3 text-ink-3" />
+                                            <MapPin size={15} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-3" />
                                             <input
                                                 type="text"
                                                 placeholder="End Location"
                                                 list="area-suggestions"
-                                                className="w-full pl-9 p-2 rounded-lg border border-line text-sm focus:ring-2 focus:ring-brand outline-none uppercase"
+                                                className="w-full pl-10 pr-4 h-11 rounded-full bg-white ring-1 ring-inset ring-line text-[15px] text-ink placeholder:text-ink-3/70 focus:ring-2 focus:ring-ink outline-none uppercase"
                                                 value={route.to_name}
                                                 onChange={e => updateRow(route.id, 'to_name', e.target.value.toUpperCase())}
                                             />
@@ -361,12 +362,12 @@ const ManageRoutes: React.FC<ManageRoutesProps> = ({ currentUser }) => {
 
                                     {/* Km */}
                                     <div className="w-full md:col-span-2">
-                                        <label className="text-xs font-bold text-ink-3 mb-1 block md:hidden">Distance (Km)</label>
+                                        <label className="text-sm font-medium text-ink-2 mb-1.5 block md:hidden">Distance (Km)</label>
                                         <input
                                             type="number"
                                             step="0.1"
                                             placeholder="0.0"
-                                            className="w-full p-2 text-center rounded-lg border border-line text-sm font-bold focus:ring-2 focus:ring-brand outline-none"
+                                            className="w-full px-4 text-center font-bold h-11 rounded-full bg-white ring-1 ring-inset ring-line text-[15px] text-ink placeholder:text-ink-3/70 focus:ring-2 focus:ring-ink outline-none"
                                             value={route.distance_km}
                                             onChange={e => updateRow(route.id, 'distance_km', e.target.value)}
                                         />
@@ -375,24 +376,24 @@ const ManageRoutes: React.FC<ManageRoutesProps> = ({ currentUser }) => {
                                     {/* Via + Google Maps link (optional) */}
                                     <div className="w-full md:col-span-12 md:order-last grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-4">
                                         <div className="md:col-span-4">
-                                            <label className="text-xs font-bold text-ink-3 mb-1 block md:hidden">Via (optional)</label>
+                                            <label className="text-sm font-medium text-ink-2 mb-1.5 block md:hidden">Via (optional)</label>
                                             <input
                                                 type="text"
                                                 placeholder="Via (optional)"
                                                 list="area-suggestions"
                                                 maxLength={200}
-                                                className="w-full p-2 rounded-lg border border-line text-sm focus:ring-2 focus:ring-brand outline-none uppercase"
+                                                className="w-full px-4 h-11 rounded-full bg-white ring-1 ring-inset ring-line text-[15px] text-ink placeholder:text-ink-3/70 focus:ring-2 focus:ring-ink outline-none uppercase"
                                                 value={route.via}
                                                 onChange={e => updateRow(route.id, 'via', e.target.value.toUpperCase())}
                                             />
                                         </div>
                                         <div className="md:col-span-7">
-                                            <label className="text-xs font-bold text-ink-3 mb-1 block md:hidden">Google Maps link (optional)</label>
+                                            <label className="text-sm font-medium text-ink-2 mb-1.5 block md:hidden">Google Maps link (optional)</label>
                                             <input
                                                 type="url"
                                                 inputMode="url"
                                                 placeholder="Paste the Google Maps route link (optional)"
-                                                className="w-full p-2 rounded-lg border border-line text-sm focus:ring-2 focus:ring-brand outline-none"
+                                                className="w-full px-4 h-11 rounded-full bg-white ring-1 ring-inset ring-line text-[15px] text-ink placeholder:text-ink-3/70 focus:ring-2 focus:ring-ink outline-none"
                                                 value={route.maps_url}
                                                 onChange={e => updateRow(route.id, 'maps_url', e.target.value)}
                                             />
@@ -417,7 +418,7 @@ const ManageRoutes: React.FC<ManageRoutesProps> = ({ currentUser }) => {
                         <div className="mt-4 flex justify-start">
                             <button
                                 onClick={() => setTempRoutes(prev => [...prev, newRow()])}
-                                className="flex items-center space-x-2 text-ink-2 hover:text-brand-700 font-bold px-4 py-2 mt-2 rounded-lg hover:bg-brand-50 transition-colors border border-transparent hover:border-brand-100"
+                                className="flex items-center gap-2 h-11 px-4 mt-1 rounded-full bg-surface ring-1 ring-inset ring-line text-ink font-semibold hover:bg-sunken/60 transition-colors"
                             >
                                 <Plus size={18} />
                                 <span>Add Another Route</span>
@@ -428,7 +429,7 @@ const ManageRoutes: React.FC<ManageRoutesProps> = ({ currentUser }) => {
                             <button
                                 onClick={handleSaveAll}
                                 disabled={loading || tempRoutes.length === 0}
-                                className="flex items-center space-x-2 bg-brand hover:bg-brand-600 text-ink px-8 py-3 rounded-xl font-bold shadow-lg transition-transform active:scale-95 disabled:opacity-50"
+                                className="flex items-center justify-center gap-2 h-12 bg-brand hover:bg-brand-600 text-ink px-8 rounded-full font-bold transition active:translate-y-px disabled:opacity-50"
                             >
                                 {loading ? <span className="animate-pulse">Saving...</span> : <>
                                     <Save size={20} />
@@ -447,7 +448,7 @@ const ManageRoutes: React.FC<ManageRoutesProps> = ({ currentUser }) => {
 
             {/* List View */}
             {activeTab === 'list' && (
-                <div className="bg-surface rounded-2xl shadow-sm border border-line overflow-hidden">
+                <div className="bg-surface rounded-card ring-1 ring-inset ring-line overflow-hidden">
                     <div className="p-4 border-b border-line flex gap-4">
                         <div className="relative flex-1">
                             <Search className="absolute left-3 top-3 text-ink-3" size={18} />
@@ -708,7 +709,7 @@ const ManageRoutes: React.FC<ManageRoutesProps> = ({ currentUser }) => {
 
             {/* Short forms: one alias per place, used to search From / To everywhere */}
             {activeTab === 'aliases' && (
-                <div className="bg-surface rounded-2xl shadow-sm border border-line overflow-hidden">
+                <div className="bg-surface rounded-card ring-1 ring-inset ring-line overflow-hidden">
                     <div className="p-4 border-b border-line space-y-3">
                         <p className="text-sm text-ink-2">
                             Give long place names a short form, like <b className="text-ink">SP</b> for <b className="text-ink">SHREE PARSHWANATH ROAD</b>.

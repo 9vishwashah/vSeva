@@ -54,6 +54,39 @@ const PrivacyPolicy = React.lazy(() => import('./pages/LegalPages').then(m => ({
 const UpdatePassword = React.lazy(() => import('./pages/UpdatePassword'));
 const DeleteAccount = React.lazy(() => import('./pages/LegalPages').then(m => ({ default: m.DeleteAccount })));
 
+// Shown inside the app shell while a page's code is still downloading (the first visit to that page). The header,
+// side bar and bottom bar stay put; before, the whole screen went back to the brand loading screen on every such
+// page change.
+const PageLoading: React.FC = () => (
+  <div className="mx-auto max-w-5xl space-y-4 pb-10" aria-busy="true" aria-label="Loading">
+    <div className="h-9 w-48 rounded-xl bg-sunken/80 animate-pulse" />
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {[0, 1, 2, 3].map(i => <div key={i} className="h-[92px] rounded-tile bg-sunken/70 animate-pulse" />)}
+    </div>
+    <div className="h-[160px] rounded-card bg-sunken/60 animate-pulse" />
+    <div className="h-[220px] rounded-card bg-sunken/50 animate-pulse" />
+  </div>
+);
+
+// After sign-in, quietly download the code of the pages people open from the menu, so changing pages later
+// shows the page straight away instead of waiting (or a loading screen).
+const prefetchAppPages = () => {
+  const pages = [
+    () => import('./pages/Dashboard'), () => import('./pages/NewEntry'), () => import('./pages/ViewEntries'),
+    () => import('./pages/Statistics'), () => import('./pages/AddSevak'), () => import('./pages/ManageRoutes'),
+    () => import('./pages/PendingApprovals'), () => import('./pages/Notifications'), () => import('./components/ProfileSection'),
+    () => import('./pages/Contacts'), () => import('./pages/AdminContacts'), () => import('./pages/Channel'),
+    () => import('./pages/ViewReports'), () => import('./pages/SubmitReport'), () => import('./pages/AboutApp'),
+  ];
+  let i = 0;
+  const next = () => {
+    if (i >= pages.length) return;
+    pages[i++]().catch(() => {}).finally(() => idle(next));
+  };
+  const idle = (fn: () => void) => ((window as any).requestIdleCallback ? (window as any).requestIdleCallback(fn, { timeout: 2000 }) : window.setTimeout(fn, 300));
+  idle(next);
+};
+
 
 // Suppress XAxis/YAxis defaultProps warning from Recharts in React 18+
 // This is a known issue with the library and safe to ignore until they release a fix.
@@ -172,6 +205,9 @@ const App: React.FC = () => {
   // Back loop through the same pages over and over, even past the home page.
   const homePageRef = useRef('dashboard');
   useEffect(() => { homePageRef.current = user?.role === UserRole.SEVAK ? 'analytics' : 'dashboard'; }, [user?.role]);
+  // Once signed in, fetch the other pages' code in the background (see prefetchAppPages)
+  const signedInUserId = user?.id;
+  useEffect(() => { if (signedInUserId) prefetchAppPages(); }, [signedInUserId]);
   const currentPageRef = useRef(currentPage);
   useEffect(() => { currentPageRef.current = currentPage; }, [currentPage]);
 
@@ -592,6 +628,7 @@ const App: React.FC = () => {
         setCurrentPage={handleSetCurrentPage}
         onOpenNotification={openNotification}
       >
+        <React.Suspense fallback={<PageLoading />}>
         {/* Admin Routes */}
         {currentPage === 'dashboard' && user.role === UserRole.ORG_ADMIN && (
           <Dashboard
@@ -731,6 +768,7 @@ const App: React.FC = () => {
         {currentPage === 'sos-detail' && sosId && (
           <SosDetail currentUser={user} sosId={sosId} onBack={() => handleSetCurrentPage('notifications')} />
         )}
+        </React.Suspense>
       </Layout>
       </ViharYearProvider>
       {/* When OneSignal registers the worker (web push on), it must be the only registrar: see oneSignalService.

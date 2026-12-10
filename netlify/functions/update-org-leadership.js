@@ -44,13 +44,16 @@ async function rawHandler(event) {
       return { statusCode: 400, body: JSON.stringify({ error: 'Invalid JSON body' }) };
     }
 
-    const { captainName, viceCaptainName, viceCaptainMobile, captainMobile, groupName, city } = body;
+    const { captainName, viceCaptainName, viceCaptainMobile, captainMobile, groupName, city, town, pincode } = body;
     const tenDigits = (v) => /^[0-9]{10}$/.test(String(v));
     if (captainMobile !== undefined && !tenDigits(captainMobile)) {
       return { statusCode: 400, body: JSON.stringify({ error: 'Captain mobile number must be 10 digits.' }) };
     }
     if (groupName !== undefined && !String(groupName).trim()) {
       return { statusCode: 400, body: JSON.stringify({ error: 'Group name is required.' }) };
+    }
+    if (pincode !== undefined && pincode !== '' && !/^[1-9][0-9]{5}$/.test(String(pincode))) {
+      return { statusCode: 400, body: JSON.stringify({ error: 'Pin code must be 6 digits.' }) };
     }
     if (viceCaptainMobile !== undefined && viceCaptainMobile !== '' && !/^[0-9]{10}$/.test(String(viceCaptainMobile))) {
       return { statusCode: 400, body: JSON.stringify({ error: 'Vice Captain mobile number must be 10 digits.' }) };
@@ -67,10 +70,12 @@ async function rawHandler(event) {
         .eq('id', authData.user.id);
       if (error) throw error;
     }
-    // The group's name and city
+    // The group's name, town / area, city and pin code (shown on the Sevak ID card and its scan page)
     const orgUpdate = {};
     if (groupName !== undefined) orgUpdate.name = String(groupName).trim().slice(0, 120);
     if (city !== undefined) orgUpdate.city = String(city).trim().slice(0, 80) || null;
+    if (town !== undefined) orgUpdate.town = String(town).trim().slice(0, 80) || null;
+    if (pincode !== undefined) orgUpdate.pincode = String(pincode).trim() || null;
     if (Object.keys(orgUpdate).length) {
       const { error } = await supabaseAdmin
         .from('organizations')

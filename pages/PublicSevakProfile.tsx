@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { dataService } from '../services/dataService';
-import { AlertCircle, BadgeCheck, Building2, Droplet, Loader2, MapPin, Phone, ShieldAlert, UserRound } from 'lucide-react';
+import { AlertCircle, BadgeCheck, Building2, Loader2, MapPin, Phone, ShieldAlert } from 'lucide-react';
 import { BRAND } from '@brand';
 
 // The page the ID card's QR opens (/verify/<username>). Public: no sign-in is needed. Its data comes from the
@@ -22,7 +22,38 @@ interface PublicProfile {
   org_city?: string | null;
   organization_id?: string | null;
   avatar_url?: string | null;
+  captain_name?: string | null;
+  captain_mobile?: string | null;
+  vice_captain_name?: string | null;
+  vice_captain_mobile?: string | null;
+  org_town?: string | null;
+  org_pincode?: string | null;
 }
+
+const WhatsAppIcon = () => (
+  <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.1-4.7-4-4.9-4.2-.1-.2-1.2-1.6-1.2-3s.8-2.1 1-2.4c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.1.5.1.7-.1l.9-1.1c.2-.3.4-.2.7-.1l2 .9c.3.2.5.2.6.4.1.1.1.7-.1 1.2Z" /></svg>
+);
+
+// One person to reach: name, number and who they are, with WhatsApp and Call
+const ContactRow: React.FC<{ name: string; label: string; phone: string; urgent?: boolean }> = ({ name, label, phone, urgent }) => (
+  <li className="flex items-center gap-3 py-3.5">
+    <div className="min-w-0 flex-1">
+      <p className="m-0 text-[16px] font-bold leading-snug text-ink [overflow-wrap:anywhere]">{name}</p>
+      <p className="m-0 mt-0.5 text-[13px] leading-snug text-ink-2">
+        <span className="num whitespace-nowrap">{prettyPhone(phone)}</span>
+        <span className={urgent ? 'font-bold text-[#B42318]' : 'font-semibold text-ink-3'}> · {label}</span>
+      </p>
+    </div>
+    <a href={`https://wa.me/91${phone}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${name}`}
+      className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-[#25D366] px-4 text-[14px] font-bold text-white active:scale-[0.98]">
+      <WhatsAppIcon /> <span className="hidden min-[380px]:inline">WhatsApp</span>
+    </a>
+    <a href={`tel:+91${phone}`} aria-label={`Call ${name}`}
+      className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[14px] font-bold active:scale-[0.98] ${urgent ? 'bg-[#B42318] text-white' : 'bg-[#F6E3A8] text-ink'}`}>
+      <Phone size={16} /> <span className="hidden min-[380px]:inline">Call</span>
+    </a>
+  </li>
+);
 
 const digits = (s?: string | null) => (s || '').replace(/\D/g, '').slice(-10);
 const prettyPhone = (s?: string | null) => {
@@ -101,79 +132,73 @@ const PublicSevakProfile: React.FC = () => {
   const role = p.role === 'admin' ? 'Captain' : 'Sevak';
   const mob = digits(p.mobile);
   const emer = digits(p.emergency_number);
+  // The group's place: "Town, City" (each once)
+  const place = [
+    Array.from(new Set([p.org_town, p.org_city].map(v => (v || '').trim()).filter(Boolean))).join(', '),
+    (p.org_pincode || '').trim(),
+  ].filter(Boolean).join(' ');
+  // Who to reach, in order: the group's Captain and Vice Captain, the family, then the Sevak themselves
+  const contacts: { name: string; label: string; phone: string; urgent?: boolean }[] = [];
+  const capMob = digits(p.captain_mobile);
+  if (capMob.length === 10 && capMob !== mob) contacts.push({ name: p.captain_name || 'Captain', label: 'Captain', phone: capMob });
+  const vcMob = digits(p.vice_captain_mobile);
+  if (vcMob.length === 10 && vcMob !== capMob && vcMob !== mob) contacts.push({ name: p.vice_captain_name || 'Vice Captain', label: 'Vice Captain', phone: vcMob });
+  if (emer.length === 10) contacts.push({ name: p.emergency_contact_name?.trim() || 'Family', label: 'Emergency contact', phone: emer, urgent: true });
+  if (mob.length === 10) contacts.push({ name: p.full_name, label: role === 'Captain' ? 'Captain (this card)' : 'Sevak (this card)', phone: mob });
 
   return shell(
     <>
       {/* verdict */}
-      <div className={`flex items-center gap-3 rounded-[22px] px-4 py-3.5 ${active ? 'bg-ok-soft text-ok' : 'bg-err-soft text-err'}`}>
-        {active ? <BadgeCheck size={26} className="shrink-0" /> : <ShieldAlert size={26} className="shrink-0" />}
+      <div className={`flex items-center gap-3 rounded-[22px] px-4 py-3 ${active ? 'bg-ok-soft text-ok' : 'bg-err-soft text-err'}`}>
+        {active ? <BadgeCheck size={24} className="shrink-0" /> : <ShieldAlert size={24} className="shrink-0" />}
         {active ? (
-          <p className="min-w-0 text-[15px] font-extrabold leading-snug">Registered with {p.org_name || BRAND.name}</p>
+          <p className="m-0 min-w-0 text-[15px] font-extrabold leading-snug">Registered with {p.org_name || BRAND.name}</p>
         ) : (
           <div className="min-w-0">
-            <p className="text-[15px] font-extrabold leading-tight">This account is not active</p>
-            <p className="text-[12.5px] font-medium opacity-90">The group has switched this account off. Contact the group to confirm.</p>
+            <p className="m-0 text-[15px] font-extrabold leading-tight">This account is not active</p>
+            <p className="m-0 text-[12.5px] font-medium opacity-90">The group has switched this account off. Contact the group to confirm.</p>
           </div>
         )}
       </div>
 
-      {/* who */}
-      <section className="mt-4 overflow-hidden rounded-[28px] bg-surface ring-1 ring-inset ring-line">
-        <div className="h-20 bg-gradient-to-br from-brand to-brand-600" />
-        <div className="-mt-12 px-5 pb-6 text-center">
-          <div className="mx-auto h-24 w-24 overflow-hidden rounded-full bg-brand-50 ring-4 ring-surface">
+      {/* who: photo, name, mobile, then the Sangh (group) with its town and city */}
+      <section className="mt-3 rounded-[24px] bg-surface p-4 ring-1 ring-inset ring-line">
+        <div className="flex items-center gap-3.5">
+          <div className="h-[72px] w-[72px] shrink-0 overflow-hidden rounded-full bg-brand-50 ring-2 ring-brand-100">
             {p.avatar_url
               ? <img src={p.avatar_url} alt={p.full_name} className="h-full w-full object-cover" />
-              : <span className="display flex h-full w-full items-center justify-center text-[2rem] font-extrabold text-brand-700">{initials(p.full_name)}</span>}
+              : <span className="display flex h-full w-full items-center justify-center text-[1.5rem] font-extrabold text-brand-700">{initials(p.full_name)}</span>}
           </div>
-          <h1 className="display mt-3 text-[1.85rem] font-extrabold leading-[1.05] tracking-[-0.02em]">{p.full_name}</h1>
-          <div className="mt-3 flex flex-wrap justify-center gap-2">
-            <span className="rounded-full bg-brand-50 px-3 py-1 text-[12px] font-bold uppercase tracking-[0.1em] text-brand-700 ring-1 ring-inset ring-brand-100">{role}</span>
-            {p.gender && <span className="rounded-full bg-sunken/70 px-3 py-1 text-[12px] font-bold uppercase tracking-[0.1em] text-ink-2">{p.gender}</span>}
-          </div>
-          {(p.org_name || p.org_city) && (
-            <p className="mt-4 flex items-start justify-center gap-1.5 text-[15px] font-semibold text-ink-2">
-              <Building2 size={17} className="mt-0.5 shrink-0" />
-              <span>{p.org_name}{p.org_city ? <span className="font-medium text-ink-3"> · {p.org_city}</span> : null}</span>
-            </p>
-          )}
-        </div>
-      </section>
-
-      {/* emergency */}
-      <h2 className="mb-2 mt-6 px-1 text-[12px] font-bold uppercase tracking-[0.12em] text-ink-3">In an emergency</h2>
-      <section className="grid grid-cols-[auto_1fr] gap-3">
-        <div className="flex w-28 flex-col items-center justify-center rounded-[22px] bg-[#FDEBEC] px-3 py-4 text-[#B42318]">
-          <Droplet size={22} className="fill-current" />
-          <p className="display mt-1 text-[2rem] font-extrabold leading-none">{p.blood_group || '—'}</p>
-          <p className="mt-1 text-center text-[11px] font-bold uppercase leading-tight tracking-[0.1em]">Blood group</p>
-        </div>
-        <div className="flex min-w-0 flex-col justify-between rounded-[22px] bg-surface p-4 ring-1 ring-inset ring-line">
-          <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink-3">Family contact</p>
-          <p className="mt-1 truncate text-[16px] font-bold">{p.emergency_contact_name || 'Family'}</p>
-          {emer.length === 10 ? (
-            <a href={`tel:+91${emer}`} className="mt-3 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#B42318] px-4 text-[15px] font-bold text-white active:scale-[0.98]">
-              <Phone size={17} /> {prettyPhone(emer)}
-            </a>
-          ) : (
-            <p className="mt-2 text-[14px] text-ink-3">Not added yet</p>
-          )}
-        </div>
-      </section>
-
-      {/* contact the Sevak */}
-      {mob.length === 10 && (
-        <section className="mt-3 flex items-center gap-3 rounded-[22px] bg-surface p-4 ring-1 ring-inset ring-line">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sunken/70 text-ink-2"><UserRound size={20} /></span>
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink-3">{role}'s mobile</p>
-            <p className="num truncate text-[16px] font-bold">{prettyPhone(mob)}</p>
+            <h1 className="display m-0 text-[1.45rem] font-extrabold leading-[1.1] tracking-[-0.02em] [overflow-wrap:anywhere]">{p.full_name}</h1>
+            {mob.length === 10 && (
+              <a href={`tel:+91${mob}`} className="num mt-1 inline-flex items-center gap-1.5 text-[15px] font-bold text-ink">
+                <Phone size={15} className="text-ink-3" /> {prettyPhone(mob)}
+              </a>
+            )}
           </div>
-          <a href={`tel:+91${mob}`} aria-label={`Call ${p.full_name}`} className="flex h-11 w-11 items-center justify-center rounded-full bg-ink text-white"><Phone size={18} /></a>
-          <a href={`https://wa.me/91${mob}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${p.full_name}`} className="flex h-11 w-11 items-center justify-center rounded-full bg-[#25D366] text-white">
-            <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.1-4.7-4-4.9-4.2-.1-.2-1.2-1.6-1.2-3s.8-2.1 1-2.4c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.1.5.1.7-.1l.9-1.1c.2-.3.4-.2.7-.1l2 .9c.3.2.5.2.6.4.1.1.1.7-.1 1.2Z" /></svg>
-          </a>
-        </section>
+        </div>
+        {(p.org_name || place) && (
+          <div className="mt-3.5 flex items-start gap-2 rounded-2xl bg-sunken/50 px-3.5 py-2.5">
+            <Building2 size={17} className="mt-0.5 shrink-0 text-ink-2" />
+            <div className="min-w-0">
+              {p.org_name && <p className="m-0 text-[15px] font-bold leading-snug text-ink">{p.org_name}</p>}
+              {place && <p className="m-0 text-[13.5px] font-medium leading-snug text-ink-2">{place}</p>}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* who to reach */}
+      {contacts.length > 0 && (
+        <>
+          <h2 className="mb-1 mt-5 px-1 text-[12px] font-bold uppercase tracking-[0.12em] text-ink-3">Contacts</h2>
+          <section className="rounded-[24px] bg-surface px-4 ring-1 ring-inset ring-line">
+            <ul className="m-0 list-none divide-y divide-line p-0">
+              {contacts.map(c => <ContactRow key={c.label + c.phone} {...c} />)}
+            </ul>
+          </section>
+        </>
       )}
 
       {p.address && (

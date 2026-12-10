@@ -12,6 +12,7 @@ export interface Organization {
   created_by?: string;
   vice_captain_name?: string | null;
   vice_captain_mobile?: string | null;
+  pincode?: string | null; // scripts/public_sevak_profile_v3.sql
 }
 
 export interface UserProfile {

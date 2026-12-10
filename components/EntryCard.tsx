@@ -5,6 +5,9 @@ import { MessageCircle, Download, Trash2, Pencil } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { isNative, shareToApp, saveImage, shareImage } from '../services/shareImage';
 import Avatar from './Avatar';
+import { Badge, type BadgeTone } from './core';
+
+const VIHAR_TYPE_TONE: Record<string, BadgeTone> = { morning: 'mustard', evening: 'lavender' };
 import { viharUpdateText } from '../services/viharShareText';
 
 interface EntryCardProps {
@@ -157,11 +160,9 @@ const EntryCard: React.FC<EntryCardProps> = ({ entry, viharNo, getSevakInfo, onD
 
                 {/* Type + status — own line below the route */}
                 <div className="flex items-center gap-1.5 flex-wrap mb-3">
-                    <span className="shrink-0 text-[12px] font-semibold px-2.5 h-6 inline-flex items-center rounded-full bg-sunken text-ink-2">
-                        {entry.vihar_type}
-                    </span>
-                    {entry.status === 'pending' && <span className="text-[12px] text-warn font-semibold bg-warn-soft px-2.5 h-6 inline-flex items-center rounded-full">Pending Captain Approval</span>}
-                    {entry.status === 'rejected' && <span className="text-[12px] text-err font-semibold bg-err-soft px-2.5 h-6 inline-flex items-center rounded-full">Rejected</span>}
+                    <Badge size="sm" tone={VIHAR_TYPE_TONE[(entry.vihar_type || '').toLowerCase()] || 'plain'} className="shrink-0 capitalize">{entry.vihar_type}</Badge>
+                    {entry.status === 'pending' && <Badge size="sm" tone="saffron">Pending Captain Approval</Badge>}
+                    {entry.status === 'rejected' && <Badge size="sm" tone="pink">Rejected</Badge>}
                 </div>
 
                 {/* Stats chips */}
@@ -221,15 +222,15 @@ const EntryCard: React.FC<EntryCardProps> = ({ entry, viharNo, getSevakInfo, onD
                 {(entry.wheelchair || entry.car_seva) && (
                     <div className="mb-2 space-y-1.5">
                         {[
-                            { label: 'Wheelchair Seva', on: !!entry.wheelchair, names: entry.wheelchair_sevaks || [], bg: '#DCEFF2', fg: '#1E5A66' },
-                            { label: 'Car Seva', on: !!entry.car_seva, names: entry.car_seva_sevaks || [], bg: '#D9EAE5', fg: '#1F6B5F' },
+                            { label: 'Wheelchair Seva', on: !!entry.wheelchair, names: entry.wheelchair_sevaks || [], tone: 'sky' as BadgeTone },
+                            { label: 'Car Seva', on: !!entry.car_seva, names: entry.car_seva_sevaks || [], tone: 'pink' as BadgeTone },
                         ].filter(r => r.on).map(r => (
                             <div key={r.label}>
                                 <p className="mb-1 text-[13px] font-medium text-ink-2">{r.label}</p>
                                 <div className="flex flex-wrap gap-1.5">
                                     {r.names.length > 0 ? r.names.map((u, i) => (
-                                        <span key={i} className="text-[13px] px-3 py-0.5 rounded-full font-medium" style={{ background: r.bg, color: r.fg }}>{getSevakInfo(u).name}</span>
-                                    )) : <span className="text-[13px] px-3 py-0.5 rounded-full font-medium" style={{ background: r.bg, color: r.fg }}>Yes</span>}
+                                        <Badge key={i} tone={r.tone}>{getSevakInfo(u).name}</Badge>
+                                    )) : <Badge tone={r.tone}>Yes</Badge>}
                                 </div>
                             </div>
                         ))}

@@ -81,9 +81,13 @@ const SankalpRing: React.FC<SankalpRingProps> = ({ count, goal, title = 'Yearly 
             style={{ transition: 'stroke-dashoffset 800ms ease-out' }}
           />
         </svg>
-        <div className="absolute inset-0 flex items-center justify-center"><p className="m-0 flex items-baseline">
-          <span className={`display num text-[1.35rem] font-extrabold leading-none ${th.big}`}>{shown}</span>
-          <span className={`text-[11px] font-semibold ${th.soft}`}>{hasGoal ? `/${safeGoal}` : '/—'}</span>
+        {/* Count over "/goal", stacked and sized by digit count, so "27/600" or "1240/5000" stays inside the ring */}
+        <div className="absolute inset-0 flex items-center justify-center"><p className="m-0 flex flex-col items-center text-center">
+          <span
+            className={`display num font-extrabold leading-none ${th.big}`}
+            style={{ fontSize: (() => { const n = String(count).length; const base = compact ? 17 : 22; return n <= 2 ? base : n === 3 ? base - 3 : base - 6; })() }}
+          >{shown}</span>
+          <span className={`num mt-0.5 font-semibold leading-none ${th.soft}`} style={{ fontSize: compact ? 9 : 10.5 }}>{hasGoal ? `/${safeGoal}` : '/—'}</span>
         </p></div>
       </div>
       <div className="min-w-0">

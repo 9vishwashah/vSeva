@@ -1,20 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, Loader2, Printer, Share2 } from 'lucide-react';
+import { Download, Loader2, Printer, Share2 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types';
 import { dataService } from '../services/dataService';
 import { BRAND } from '@brand';
 import { saveImage, shareImage, canShareFiles } from '../services/shareImage';
-import { ID_THEMES, ID_W, ID_H, IdThemeId, IdCardAssets, idCardBlob, loadIdCardAssets, renderIdCard, themeById } from '../services/idCard';
+import { ID_W, ID_H, IdThemeId, IdCardAssets, idCardBlob, loadIdCardAssets, renderIdCard, themeById } from '../services/idCard';
 
 interface IDCardBadgeProps {
   user: UserProfile;
   orgName: string;
   orgCity?: string | null;
+  orgTown?: string | null;
+  orgPincode?: string | null;
 }
 
 // The Vihar Seva ID card: drawn on a canvas (services/idCard.ts), so the picture on screen is exactly the saved PNG
-// and the printout. Five themes; the choice is remembered on this device.
-const THEME_KEY = 'idCardTheme';
+// and the printout. One look for everyone: the Saffron theme.
+const CARD_THEME: IdThemeId = 'saffron';
 
 // Where the QR leads: the public verification page on the brand's website. Inside the Android app the page's own
 // address is the app's internal https://localhost, and in local testing it is localhost: use the website then.
@@ -25,11 +27,8 @@ const verifyUrl = (username: string) => {
   return `${base.replace(/\/+$/, '')}/verify/${encodeURIComponent(username)}`;
 };
 
-const IDCardBadge: React.FC<IDCardBadgeProps> = ({ user, orgName, orgCity }) => {
+const IDCardBadge: React.FC<IDCardBadgeProps> = ({ user, orgName, orgCity, orgTown, orgPincode }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [theme, setTheme] = useState<IdThemeId>(() => {
-    try { return themeById(localStorage.getItem(THEME_KEY)).id; } catch { return 'saffron'; }
-  });
   const [assets, setAssets] = useState<IdCardAssets | null>(null);
   const [busy, setBusy] = useState<'save' | 'share' | null>(null);
   const url = useMemo(() => verifyUrl(user.username), [user.username]);
@@ -47,35 +46,38 @@ const IDCardBadge: React.FC<IDCardBadgeProps> = ({ user, orgName, orgCity }) => 
     return () => { alive = false; };
   }, [orgName, user.username]);
   const groupName = !isId(orgName) ? orgName : lookedUp?.name || BRAND.name;
-  const groupCity = orgCity || lookedUp?.city || null;
+  // "Town, City" (each once; the looked-up profile only knows one of them)
+  const groupPlace = [
+    Array.from(new Set([orgTown, orgCity || lookedUp?.city].map(v => (v || '').trim()).filter(Boolean))).join(', '),
+    (orgPincode || '').trim(),
+  ].filter(Boolean).join(' ') || null;
+  // When this copy of the card was made (printed small on it), so an old printout can be told from a new one
+  const [generatedAt, setGeneratedAt] = useState(() => new Date());
+  useEffect(() => { setGeneratedAt(new Date()); }, [user.id, groupName, groupPlace, user.full_name, user.mobile, user.avatar_url]);
 
   useEffect(() => {
     let alive = true;
-    loadIdCardAssets(BRAND.logo, user.avatar_url, url).then(a => { if (alive) setAssets(a); });
+    loadIdCardAssets(BRAND.logo, user.avatar_url, url, BRAND.designerLogo).then(a => { if (alive) setAssets(a); });
     return () => { alive = false; };
   }, [user.avatar_url, url]);
 
   const data = useMemo(() => ({
     fullName: user.full_name || 'Sevak',
     role: (user.role === UserRole.ORG_ADMIN ? 'Captain' : 'Sevak') as 'Sevak' | 'Captain',
-    gender: user.gender || null,
-    bloodGroup: user.blood_group || null,
     groupName,
-    city: groupCity,
+    city: groupPlace,
+    mobile: user.mobile || null,
+    generatedAt,
+    layout: (BRAND.id === 'vseva' ? 'side' : 'centre') as 'side' | 'centre',
     idText: user.username,
     verifyUrl: url,
     host: BRAND.host || window.location.host,
     brandName: BRAND.name,
-  }), [user, groupName, groupCity, url]);
+  }), [user, groupName, groupPlace, url, generatedAt]);
 
   useEffect(() => {
-    if (assets && canvasRef.current) renderIdCard(canvasRef.current, data, assets, themeById(theme));
-  }, [assets, data, theme]);
-
-  const pick = (id: IdThemeId) => {
-    setTheme(id);
-    try { localStorage.setItem(THEME_KEY, id); } catch { /* optional */ }
-  };
+    if (assets && canvasRef.current) renderIdCard(canvasRef.current, data, assets, themeById(CARD_THEME));
+  }, [assets, data]);
 
   const fileName = () => `${BRAND.shortName}_ID_${(user.full_name || 'Sevak').trim().replace(/\s+/g, '_')}.png`;
 
@@ -132,28 +134,6 @@ const IDCardBadge: React.FC<IDCardBadgeProps> = ({ user, orgName, orgCity }) => 
         )}
       </div>
 
-      {/* theme picker */}
-      <div className="w-full max-w-sm">
-        <p className="mb-2 text-center text-[12px] font-semibold uppercase tracking-[0.12em] text-ink-3">Card theme</p>
-        <div role="radiogroup" aria-label="ID card theme" className="flex flex-wrap justify-center gap-2">
-          {ID_THEMES.map(t => (
-            <button
-              key={t.id}
-              type="button"
-              role="radio"
-              aria-checked={theme === t.id}
-              onClick={() => pick(t.id)}
-              className={`inline-flex h-10 items-center gap-2 rounded-full pl-1.5 pr-3.5 text-[13px] font-semibold transition ${theme === t.id ? 'bg-ink text-white' : 'bg-surface text-ink ring-1 ring-inset ring-line hover:bg-sunken/60'}`}
-            >
-              <span className="relative flex h-7 w-7 items-center justify-center overflow-hidden rounded-full ring-1 ring-black/10" style={{ background: `linear-gradient(135deg, ${t.swatch[0]} 50%, ${t.swatch[1]} 50%)` }}>
-                {theme === t.id && <Check size={14} className="text-white drop-shadow" strokeWidth={3} />}
-              </span>
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
       {/* actions */}
       <div className="flex w-full max-w-sm flex-wrap justify-center gap-2 print:hidden">
         <button
@@ -184,7 +164,7 @@ const IDCardBadge: React.FC<IDCardBadgeProps> = ({ user, orgName, orgCity }) => 
         </button>
       </div>
       <p className="max-w-sm text-center text-[12px] text-ink-3">
-        Anyone who scans the QR sees your verified profile: name, group, blood group and emergency contact.
+        Anyone who scans the QR sees the name, mobile and group, with the Captain and emergency contacts.
       </p>
     </div>
   );
