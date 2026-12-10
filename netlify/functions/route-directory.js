@@ -227,13 +227,13 @@ function ageYears(dob) {
   return age > 0 && age < 120 ? age : 0;
 }
 
-async function buildLeaderboard(sb, { placeCache = {}, lookups = 4 } = {}) {
+async function buildLeaderboard(sb, { placeCache = {}, lookups = 4, until = Infinity } = {}) {
   const orgs = await listOrgs(sb);
   const orgIds = orgs.map((o) => o.id);
   if (!orgIds.length) return { vy: null, sevaks: [], groups: [] };
   // each group's [lat, lng] for the map (looked up once, then remembered; see _shared/groupPlaces.js)
   const placeInfo = await groupPlaces(sb, orgs, readAll);
-  const located = { ...(await locate(placeInfo, placeCache, lookups)), places: placeInfo };
+  const located = { ...(await locate(placeInfo, placeCache, lookups, until)), places: placeInfo };
   try {
     const pins = await savedGroupPins(sb, orgIds);
     located.coords = orgs.map((o, i) => {
@@ -331,23 +331,28 @@ async function rawHandler(event) {
     const lookUp = part === 'all' || part === 'map';
     const publishBoard = part !== 'routes';
     const publishRoutes = part !== 'leaderboard';
+    // Netlify ends this function after 10 seconds (the "504" the Super Admin saw): map lookups may only start in
+    // the first 4 seconds, leaving time to build and publish the files. What is not reached is looked up on the
+    // next refresh (the Super Admin card repeats the refresh while placesLeft > 0).
+    const lookupsUntil = Date.now() + 4000;
+    const budget = (capMs) => (lookUp ? Math.max(0, Math.min(capMs, lookupsUntil - Date.now())) : 0);
     const { sb } = await requireAdmin(event);
     const generatedAt = new Date().toISOString();
 
     // 1. Top Vihar Sevaks / groups for the landing page, each group with its place on the map
     const placeCache = await readPublished(sb, 'place-coords.json');
-    const { placeCache: newCache, placesPending, orgs, places, ...board } = await buildLeaderboard(sb, { placeCache, lookups: lookUp ? 4 : 0 });
+    const { placeCache: newCache, placesPending, orgs, places, ...board } = await buildLeaderboard(sb, { placeCache, lookups: lookUp ? 4 : 0, until: lookupsUntil });
 
     // 2. map data: each group's standard city (Nerul -> Navi Mumbai) and where its route places are. Looked up a
     //    batch at a time; the Super Admin card repeats the refresh while placesLeft > 0.
     const located = (orgs || []).map((o, i) => ({ id: o.id, lat: board.groups[i]?.[7] ?? null, lng: board.groups[i]?.[8] ?? null, area: [places?.[i]?.town, places?.[i]?.city].map((s) => clean(s)).filter(Boolean).join(', ') }));
     let placesByOrg = null, placesLeft = 0;
     try {
-      const cities = await syncGroupCities(sb, readAll, located, { budgetMs: lookUp ? 1500 : 0 });
+      const cities = await syncGroupCities(sb, readAll, located, { budgetMs: budget(1500) });
       board.groups.forEach((g, i) => { g[9] = cities.get(orgs[i].id) || null; });
       if (publishRoutes) {
         const rawRoutes = await readAll(() => sb.from('area_routes').select('organization_id, from_name, to_name, distance_km').in('organization_id', orgs.map((o) => o.id)).order('id'));
-        const synced = await syncRoutePlaces(sb, readAll, located.map((g, i) => ({ ...g, area: [cities.get(g.id), g.area].filter(Boolean).join(', ') })), rawRoutes, { budgetMs: lookUp ? 4000 : 0 });
+        const synced = await syncRoutePlaces(sb, readAll, located.map((g, i) => ({ ...g, area: [cities.get(g.id), g.area].filter(Boolean).join(', ') })), rawRoutes, { budgetMs: budget(4000) });
         placesByOrg = synced.byOrg;
         placesLeft = synced.pending;
       }

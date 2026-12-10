@@ -14,6 +14,9 @@
 
 const UA = 'vSeva-website-map/1.0 (+https://vseva.vjas.in)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// One map request never holds up the website refresh for long (the whole function must answer within Netlify's
+// 10 seconds); a request that times out is simply tried again on the next refresh.
+const LOOKUP_TIMEOUT_MS = 2500;
 export const nameKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const round5 = (n) => Math.round(n * 1e5) / 1e5;
 const km = (a, b) => {
@@ -25,6 +28,7 @@ const km = (a, b) => {
 // ---------------------------------------------------------------- lookups
 async function googleCandidates(name, area, center, radiusKm, key) {
   const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.displayName,places.location,places.formattedAddress' },
     body: JSON.stringify({
@@ -45,7 +49,7 @@ async function osmCandidates(name, area, center) {
   const ask = async (q) => {
     if (nominatimDown) throw new Error('osm down');
     const url = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, format: 'jsonv2', limit: '3', viewbox: vb, bounded: '1', countrycodes: 'in' })}`;
-    const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'en' } });
+    const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'en' }, signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
     await sleep(1100); // Nominatim's limit: one request a second
     if (!res.ok) { if ([403, 429, 503, 629].includes(res.status)) nominatimDown = true; throw new Error(`osm ${res.status}`); }
     return (await res.json()).map((h) => ({ lat: round5(+h.lat), lng: round5(+h.lon), name: String(h.display_name || '').split(',')[0], address: h.display_name || '', src: 'osm' }));
@@ -67,7 +71,7 @@ async function photonCandidates(name, area, center) {
   const bbox = [center.lng - 0.3, center.lat - 0.3, center.lng + 0.3, center.lat + 0.3].join(',');
   const ask = async (q) => {
     const url = `https://photon.komoot.io/api/?${new URLSearchParams({ q, lat: String(center.lat), lon: String(center.lng), bbox, limit: '3', lang: 'en' })}`;
-    const res = await fetch(url, { headers: { 'User-Agent': UA } });
+    const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
     await sleep(600);
     if (!res.ok) throw new Error(`photon ${res.status}`);
     return ((await res.json()).features || []).map((f) => {
@@ -102,7 +106,7 @@ const LOCAL_GENERIC = new Set(['jain', 'mandir', 'derasar', 'jinalay', 'jinalaya
  */
 export async function cityAt(p) {
   const url = `https://nominatim.openstreetmap.org/reverse?${new URLSearchParams({ lat: String(p.lat), lon: String(p.lng), zoom: '10', format: 'jsonv2', addressdetails: '1' })}`;
-  const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'en' } });
+  const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'en' }, signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
   await sleep(1100);
   if (!res.ok) throw new Error(`osm ${res.status}`);
   const hit = await res.json();

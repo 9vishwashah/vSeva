@@ -10,6 +10,9 @@ import seed from './place-coords.json' with { type: 'json' };
 
 const UA = 'vSeva-website-map/1.0 (+https://vseva.vjas.in)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// One map request never holds up the website refresh for long (the whole function must answer within Netlify's
+// 10 seconds); a request that times out is simply tried again on the next refresh.
+const LOOKUP_TIMEOUT_MS = 2500;
 const norm = (s) => String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 const round3 = (n) => Math.round(n * 1000) / 1000;
 // India's rough box: anything outside is a bad lookup
@@ -27,7 +30,7 @@ export function placeKeys(p) {
 
 async function nominatim(params) {
   const url = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ format: 'jsonv2', addressdetails: '1', limit: '1', countrycodes: 'in', ...params })}`;
-  const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'en' } });
+  const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'en' }, signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Nominatim ${res.status}`);
   const [hit] = await res.json();
   return hit || null;
@@ -55,16 +58,16 @@ async function byPlace(p) {
  * Finds every group's [lat, lng]. `places` = [{ town, city, district, state, pin }] in group order; `cache` = known
  * key -> [lat, lng] (null = looked up, not found). A pin code answer is remembered under the pin only and a town
  * answer under the town only, so two groups in one city with different pins get their own dots. Makes at most
- * `budget` lookups. Returns { coords, cache, pending } (pending = groups still to look up next time).
+ * `budget` lookups, none started after `until` (a Date.now() time). Returns { coords, cache, pending } (pending = groups still to look up next time).
  */
-export async function locate(places, cache = {}, budget = 4) {
+export async function locate(places, cache = {}, budget = 4, until = Infinity) {
   const known = { ...seed, ...cache };
   const coords = [];
   let pending = 0;
   const ask = async (key, fn, p) => {
     if (Array.isArray(known[key])) return known[key];
     if (key in known) return null; // looked up before: not found
-    if (budget <= 0) { pending += 1; return null; }
+    if (budget <= 0 || Date.now() >= until) { pending += 1; return null; } // out of lookups or out of time
     budget -= 1;
     try { known[key] = await fn(p); } catch { return null; } // network trouble: try again next refresh
     return known[key];
