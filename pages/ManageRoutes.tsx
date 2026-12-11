@@ -6,6 +6,7 @@ import { Plus, Trash2, Save, Map, Search, ArrowRight, Table, Pencil, X, Check, N
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import { shareTextToWhatsApp } from '../services/shareImage';
 import { extractMapsUrl, routeWhatsAppMessage } from '../services/routeShare';
+import { useMessageTemplates } from '../services/messageTemplates';
 import { useToast } from '../context/ToastContext';
 import Skeleton from '../components/Skeleton';
 import StatusScreen from '../components/StatusScreen';
@@ -164,6 +165,7 @@ const ManageRoutes: React.FC<ManageRoutesProps> = ({ currentUser }) => {
     };
 
     // WhatsApp opens with the route message typed out; the Captain picks the group or chat.
+    useMessageTemplates();
     const shareRoute = async (route: AreaRoute) => {
         try {
             await shareTextToWhatsApp(routeWhatsAppMessage(route, groupName));

@@ -298,6 +298,12 @@ export const dataService = {
     return superAdminCall('dashboard', {}, true);
   },
 
+  // Super Admin → "Edit WhatsApp messages": saves one message for this site's brand (empty text = built-in wording).
+  // Returns every changed message. Platform owner only, checked on the server.
+  async saveMessageTemplate(key: string, text: string): Promise<Record<string, string>> {
+    return (await superAdminCall<{ templates: Record<string, string> }>('save_template', { key, text })).templates;
+  },
+
   // Super Admin → "Open as Captain": signs this browser into the Captain's account with a one-time token from the
   // server (checked and recorded there). The Super Admin session is replaced; the page then reloads into the app.
   async openAsCaptain(userId: string): Promise<{ name: string; orgName: string }> {

@@ -9,6 +9,7 @@ import { Badge, type BadgeTone } from './core';
 
 const VIHAR_TYPE_TONE: Record<string, BadgeTone> = { morning: 'mustard', evening: 'lavender' };
 import { viharUpdateText } from '../services/viharShareText';
+import { isEdited, useMessageTemplates } from '../services/messageTemplates';
 
 interface EntryCardProps {
     entry: ViharEntry;
@@ -27,6 +28,7 @@ const EntryCard: React.FC<EntryCardProps> = ({ entry, viharNo, getSevakInfo, onD
     const [busy, setBusy] = useState<'share' | 'save' | null>(null);
     const isSharing = busy !== null;
     const { showToast } = useToast();
+    useMessageTemplates();
 
     // Renders the card (with every Sevak visible and the branding footer) into a PNG.
     const captureCard = async (): Promise<Blob> => {
@@ -94,7 +96,8 @@ const EntryCard: React.FC<EntryCardProps> = ({ entry, viharNo, getSevakInfo, onD
 
     const fileName = `Vihar_${entry.vihar_date}_${entry.id ?? ''}.png`;
     // SSG: the group's Vihar Update format (services/viharShareText.ts); vSeva keeps its short caption
-    const shareText = BRAND.id === 'ssg'
+    // until the Vihar entry message is edited in Super Admin
+    const shareText = BRAND.id === 'ssg' || isEdited('vihar_entry')
         ? viharUpdateText(entry, { viharNo, sevakNames: (entry.sevaks || []).map(u => getSevakInfo(u).name) })
         : `Vihar from ${entry.vihar_from} to ${entry.vihar_to} on ${entry.vihar_date}`;
 

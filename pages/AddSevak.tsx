@@ -25,6 +25,7 @@ import StatusScreen from '../components/StatusScreen';
 import { toLocalDateKey } from '../services/dateUtils';
 import { isDateInViharYear } from '../services/viharYear';
 import { useViharYear } from '../context/ViharYearContext';
+import { messageText, useMessageTemplates } from '../services/messageTemplates';
 
 
 // Manage Sevaks → Sort
@@ -435,65 +436,31 @@ const AddSevak: React.FC<AddSevakProps> = ({ currentUser }) => {
   // Welcome message sent from the green WhatsApp button on a Sevak's card. *text* is bold in WhatsApp.
   // The install link is the site's /install page (dist/install.html): WhatsApp shows the app's logo and name
   // for it, then it opens the Play Store. A direct Play Store link often shows no preview at all.
-  const generateWhatsAppMessage = (sevak: UserProfile) => {
-    const groupName = orgDetails?.name || 'your Vihar Seva group';
-    const username = String(sevak.username || '').replace(/@vsevak(\.in)?$/i, '');
-    const site = BRAND.siteUrl || window.location.origin;
-    const installUrl = BRAND.playStoreUrl ? `${site}/install` : site;
-    const viceName = orgDetails?.vice_captain_name?.trim();
-    // Hinglish, signed off by the Captain and Vice Captain (owner's wording, 27 Nov 2026)
-    const lines = [
-      `Pranam *${sevak.full_name}*`,
-      '',
-      `Aapko *${groupName}* ne ${BRAND.name} App me successfully add kar diya hai.`,
-      '',
-      'Login Details:',
-      `Username: ${username}`,
-      `Password: ${sevak.mobile}`,
-      '',
-      ...(BRAND.playStoreUrl
-        ? [`Android ke liye ${BRAND.name} App install karein:`, installUrl]
-        : [`${BRAND.name} App install karein:`, `${site}/`]),
-      ...(BRAND.instagram ? ['', 'Instagram pe follow karein:', BRAND.instagram.url] : []),
-      '',
-      'For More Detail Contact,',
-      `*${currentUser.full_name}*`,
-      ...(viceName ? [`*${viceName}*`] : []),
-    ];
-    const message = lines.join('\n');
-
-    return encodeURIComponent(message);
-  };
+  // Wording: services/messageTemplates.ts (editable in Super Admin)
+  useMessageTemplates();
+  const signedBy = { captain: currentUser.full_name, vice_captain: orgDetails?.vice_captain_name };
+  const generateWhatsAppMessage = (sevak: UserProfile) => encodeURIComponent(messageText('sevak_login', {
+    name: sevak.full_name,
+    group: orgDetails?.name || 'your Vihar Seva group',
+    username: String(sevak.username || '').replace(/@vsevak(\.in)?$/i, ''),
+    password: sevak.mobile,
+    ...signedBy,
+  }));
 
   // A gentle Vihar reminder, prefilled with the sevak's own last-recorded
   // Vihar date (within the selected Vihar Year) so it reads as personal.
   const generateViharReminderMessage = (sevak: UserProfile) => {
     const lastDate = lastViharMap[sevak.username];
-    const site = BRAND.siteUrl || window.location.origin;
-    const viceName = orgDetails?.vice_captain_name?.trim();
-    // Hinglish (owner's wording, 27 Nov 2026). No Vihar yet this Vihar Year: say so instead of a date.
+    // No Vihar yet this Vihar Year: say so instead of a date
     const lastLine = lastDate
       ? `Aapka pichhla Vihar *${new Date(`${lastDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}* ko hua tha.`
       : 'Is Vihar Year me aapka koi Vihar abhi tak record nahi hua hai.';
-    const groupName = orgDetails?.name || 'aapke Vihar Seva group';
-    const message = [
-      `Pranam ${sevak.full_name}`,
-      '',
-      `Aapko ${groupName} ke sambandh mein ek vinamra yaad dilayi ja rahi hai.`,
-      '',
-      lastLine,
-      '',
-      '*Aapse nivedan hai ki kripya Vihar karein aur apni Seva ko nirantar jaari rakhein.*',
-      '',
-      ...(BRAND.playStoreUrl
-        ? [`${BRAND.name} App Android par install karein:`, `${site}/install`]
-        : [`${BRAND.name} App install karein:`, `${site}/`]),
-      '',
-      '*Adhik jaankari ke liye sampark karein:*',
-      currentUser.full_name,
-      ...(viceName ? [viceName] : []),
-    ].join('\n');
-    return encodeURIComponent(message);
+    return encodeURIComponent(messageText('sevak_reminder', {
+      name: sevak.full_name,
+      group: orgDetails?.name || 'aapke Vihar Seva group',
+      last_vihar_line: lastLine,
+      ...signedBy,
+    }));
   };
 
   // Border/background/text triplet per last-Vihar recency, matching the

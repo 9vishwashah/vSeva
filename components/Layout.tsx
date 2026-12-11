@@ -1,6 +1,6 @@
 import React from 'react';
 import { UserRole, UserNotification } from '../types';
-import { LogOut, Home, UserPlus, FilePlus, BarChart2, Table2, Map, Footprints, PhoneCall, ShieldAlert, Bell, MoreHorizontal, ChevronLeft, ChevronRight, ClipboardCheck, WifiOff, Compass, MessageSquare } from 'lucide-react';
+import { LogOut, Home, LayoutDashboard, UserPlus, FilePlus, BarChart2, Table2, Map, Footprints, PhoneCall, ShieldAlert, Bell, MoreHorizontal, ChevronLeft, ChevronRight, ClipboardCheck, WifiOff, Compass, MessageSquare } from 'lucide-react';
 
 import NotificationBell from './NotificationBell';
 import { subscribeNotifications } from '../services/notificationsStore';
@@ -11,6 +11,30 @@ import { BRAND } from '@brand';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useSwipeDismiss } from '../hooks/useSwipeDismiss';
 import { useLanguage } from '../context/LanguageContext';
+import { TONE, type StatTone } from './core/surfaces';
+
+// Each page keeps one Lekha colour behind its menu icon, so it can be found at a glance (side bar and More menu).
+const NAV_TONE: Record<string, StatTone> = {
+  dashboard: 'mustard',
+  analytics: 'mustard',
+  statistics: 'tea',
+  'view-entries': 'sky',
+  'my-vihars': 'sky',
+  'add-sevak': 'lavender',
+  'pending-approvals': 'pink',
+  'manage-routes': 'tea',
+  'new-entry': 'saffron',
+  channel: 'sky',
+  notifications: 'mustard',
+  contacts: 'tea',
+  reports: 'pink',
+  directory: 'lavender',
+};
+// The open page's row is saffron, so its chip turns ink to stand out on it
+const navChip = (page: string, active = false) => {
+  const tone = TONE[active ? 'ink' : NAV_TONE[page] ?? 'plain'];
+  return `${tone.bg} ${tone.fg}`;
+};
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -98,23 +122,28 @@ const Layout: React.FC<LayoutProps> = ({
       : <span className="num ml-auto inline-flex min-w-[22px] h-[22px] items-center justify-center rounded-full bg-brand px-1.5 text-[12px] font-bold text-ink" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>
   ) : null;
 
-  const NavItem = ({ page, icon: Icon, label, tone }: { page: string, icon: any, label: string, tone?: 'purple' }) => (
-    <button
-      onClick={() => setCurrentPage(page)}
-      title={sidebarCollapsed ? label : undefined}
-      className={`flex items-center w-full h-10 px-3 rounded-full text-[14px] font-medium transition-colors ${sidebarCollapsed ? 'justify-center' : 'space-x-2.5'} ${currentPage === page
-        ? (tone === 'purple' ? 'bg-purple-100 text-purple-700' : 'bg-brand text-ink font-semibold')
-        : (tone === 'purple' ? 'text-purple-700 hover:bg-purple-50' : 'text-ink-2 hover:bg-sunken hover:text-ink')
-        }`}
-    >
-      <span className="relative inline-flex shrink-0">
-        <Icon size={17} className={tone === 'purple' ? 'text-purple-600' : ''} />
-        {page === 'notifications' && sidebarCollapsed && <UnreadBadge dot />}
-      </span>
-      {!sidebarCollapsed && <span>{label}</span>}
-      {page === 'notifications' && !sidebarCollapsed && <UnreadBadge />}
-    </button>
-  );
+  const navRow = (active: boolean) => `flex items-center w-full h-10 rounded-full text-[14px] font-medium text-left transition-colors ${sidebarCollapsed ? 'justify-center' : 'gap-2.5 pl-1.5 pr-3'} ${active
+    ? 'bg-brand text-ink font-semibold'
+    : 'text-ink-2 hover:bg-sunken hover:text-ink'}`;
+
+  const NavItem = ({ page, icon: Icon, label }: { page: string, icon: any, label: string }) => {
+    const active = currentPage === page;
+    return (
+      <button
+        onClick={() => setCurrentPage(page)}
+        title={sidebarCollapsed ? label : undefined}
+        aria-current={active ? 'page' : undefined}
+        className={navRow(active)}
+      >
+        <span className={`relative grid h-7 w-7 shrink-0 place-items-center rounded-lg ${navChip(page, active)}`}>
+          <Icon size={16} aria-hidden="true" />
+          {page === 'notifications' && sidebarCollapsed && <UnreadBadge dot />}
+        </span>
+        {!sidebarCollapsed && <span className="min-w-0 truncate">{label}</span>}
+        {page === 'notifications' && !sidebarCollapsed && <UnreadBadge />}
+      </button>
+    );
+  };
 
   const mainRef = React.useRef<HTMLElement>(null);
   const [headerVisible, setHeaderVisible] = React.useState(true);
@@ -291,7 +320,7 @@ const Layout: React.FC<LayoutProps> = ({
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
           {role === UserRole.ORG_ADMIN && (
             <>
-              <NavItem page="dashboard" icon={BarChart2} label={t('nav.dashboard')} />
+              <NavItem page="dashboard" icon={LayoutDashboard} label={t('nav.dashboard')} />
               <NavItem page="statistics" icon={BarChart2} label={t('nav.groupAnalytics')} />
               <NavItem page="view-entries" icon={Table2} label={t('nav.viewEntries')} />
               <NavItem page="add-sevak" icon={UserPlus} label={t('nav.addSevaks')} />
@@ -307,17 +336,17 @@ const Layout: React.FC<LayoutProps> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 title={sidebarCollapsed ? t('nav.communityDirectory') : undefined}
-                className={`flex items-center w-full py-2 px-2.5 rounded-lg text-sm text-ink-2 hover:bg-sunken/60 transition-colors ${sidebarCollapsed ? 'justify-center' : 'space-x-2.5'}`}
+                className={navRow(false)}
               >
-                <Compass size={17} className="shrink-0" />
-                {!sidebarCollapsed && <span>{t('nav.communityDirectory')}</span>}
+                <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${navChip('directory')}`}><Compass size={16} aria-hidden="true" /></span>
+                {!sidebarCollapsed && <span className="min-w-0 truncate" title={t('nav.communityDirectory')}>{t('nav.communityDirectory')}</span>}
               </a>
             </>
           )}
 
           {role === UserRole.SEVAK && (
             <>
-              <NavItem page="analytics" icon={BarChart2} label={t('nav.myDashboard')} />
+              <NavItem page="analytics" icon={LayoutDashboard} label={t('nav.myDashboard')} />
               <NavItem page="statistics" icon={BarChart2} label={t('nav.groupAnalytics')} />
               <NavItem page="my-vihars" icon={Footprints} label={t('nav.myVihars')} />
               <NavItem page="new-entry" icon={FilePlus} label={t('nav.addVihar')} />
@@ -330,10 +359,10 @@ const Layout: React.FC<LayoutProps> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 title={sidebarCollapsed ? t('nav.communityDirectory') : undefined}
-                className={`flex items-center w-full py-2 px-2.5 rounded-lg text-sm text-ink-2 hover:bg-sunken/60 transition-colors ${sidebarCollapsed ? 'justify-center' : 'space-x-2.5'}`}
+                className={navRow(false)}
               >
-                <Compass size={17} className="shrink-0" />
-                {!sidebarCollapsed && <span>{t('nav.communityDirectory')}</span>}
+                <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${navChip('directory')}`}><Compass size={16} aria-hidden="true" /></span>
+                {!sidebarCollapsed && <span className="min-w-0 truncate" title={t('nav.communityDirectory')}>{t('nav.communityDirectory')}</span>}
               </a>
             </>
           )}
@@ -455,7 +484,7 @@ const Layout: React.FC<LayoutProps> = ({
                       onClick={() => { setCurrentPage(item.page); setMoreOpen(false); }}
                       className={`w-full flex items-center gap-3 p-3 rounded-[20px] transition-colors active:scale-[0.98] ${active ? 'bg-brand text-ink' : 'bg-surface text-ink ring-1 ring-inset ring-line hover:bg-canvas'}`}
                     >
-                      <span className={`inline-flex h-10 w-10 items-center justify-center rounded-2xl [&>svg]:w-5 [&>svg]:h-5 ${active ? 'bg-white/40 text-ink' : (item as any).tone === 'purple' ? 'bg-purple-50 text-purple-600' : 'bg-sunken text-ink'}`}>{item.icon}</span>
+                      <span className={`inline-flex h-10 w-10 items-center justify-center rounded-2xl [&>svg]:w-5 [&>svg]:h-5 ${navChip(item.page, active)}`}>{item.icon}</span>
                       <span className="text-[15px] font-semibold">{item.label}</span>
                       {item.page === 'notifications' && <UnreadBadge />}
                     </button>
@@ -468,7 +497,7 @@ const Layout: React.FC<LayoutProps> = ({
                   onClick={() => setMoreOpen(false)}
                   className="w-full flex items-center gap-3 p-3 rounded-[20px] transition-colors active:scale-[0.98] bg-surface text-ink ring-1 ring-inset ring-line hover:bg-canvas"
                 >
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-sunken text-ink"><Compass size={20} /></span>
+                  <span className={`inline-flex h-10 w-10 items-center justify-center rounded-2xl ${navChip('directory')}`}><Compass size={20} /></span>
                   <span className="text-[15px] font-semibold">{t('nav.communityDirectory')}</span>
                 </a>
               </div>

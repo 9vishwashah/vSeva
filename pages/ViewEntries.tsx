@@ -9,6 +9,7 @@ import EntryCard from '../components/EntryCard';
 import { BRAND } from '@brand';
 import { Badge, type BadgeTone } from '../components/core';
 import { viharNumbers, viharUpdateText } from '../services/viharShareText';
+import { useMessageTemplates } from '../services/messageTemplates';
 import EntriesSkeleton from '../components/EntriesSkeleton';
 import StatusScreen from '../components/StatusScreen';
 import { isDateInViharYear } from '../services/viharYear';
@@ -215,6 +216,7 @@ const ViewEntries: React.FC<ViewEntriesProps> = ({ currentUser, onEdit, onConver
   // "Vihar No." in the WhatsApp Vihar Update: each entry's place in its Vihar Year (services/viharShareText.ts)
   const viharNos = React.useMemo(() => viharNumbers(entries), [entries]);
 
+  useMessageTemplates();
   const formatWhatsAppLink = (entry: ViharEntry) => {
     const text = viharUpdateText(entry, { viharNo: entry.id != null ? viharNos.get(entry.id) : undefined, sevakNames: (entry.sevaks || []).map(u => getSevakInfo(u).name) });
     return `https://wa.me/?text=${encodeURIComponent(text)}`;

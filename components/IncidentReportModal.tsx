@@ -6,6 +6,7 @@ import { dataService } from '../services/dataService';
 import { useToast } from '../context/ToastContext';
 import { toLocalDateKey } from '../services/dateUtils';
 import Portal from './Portal';
+import TimeField from './TimeField';
 
 interface IncidentReportModalProps {
     isOpen: boolean;
@@ -163,11 +164,10 @@ const IncidentReportModal: React.FC<IncidentReportModalProps> = ({ isOpen, onClo
                             <label className="text-xs font-bold text-ink-2 uppercase tracking-wider flex items-center gap-1.5 ml-1">
                                 <Clock size={14} className="text-brand-700" /> Time
                             </label>
-                            <input
-                                type="time"
-                                required
+                            <TimeField
+                                title="Incident time"
                                 value={formData.report_time}
-                                onChange={e => setFormData({ ...formData, report_time: e.target.value })}
+                                onChange={v => setFormData({ ...formData, report_time: v })}
                                 className="w-full px-4 py-3 bg-sunken/60 border border-line rounded-xl focus:ring-2 focus:ring-brand focus:border-transparent outline-none transition-all font-medium text-ink"
                             />
                         </div>

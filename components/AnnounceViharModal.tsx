@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, MapPin, Minus, Plus, Save, X } from 'lucide-react';
 import Modal from './Modal';
 import DateInputDMY from './DateInputDMY';
+import TimeField from './TimeField';
 import ThemedSelect from './ThemedSelect';
 import { BRAND } from '@brand';
 import { supabase } from '../services/supabase';
@@ -53,7 +54,6 @@ const AnnounceViharModal: React.FC<Props> = ({ open, onClose, currentUser, editi
   const [saving, setSaving] = useState(false);
   const [openTo, setOpenTo] = useState(0);
   const savingRef = useRef(false); // a double tap must not announce (and notify everyone) twice
-  const timeRef = useRef<HTMLInputElement>(null);
   const countsRef = useRef<HTMLDivElement>(null);
   const set = (patch: Partial<ReturnType<typeof blank>>) => setData(d => ({ ...d, ...patch }));
 
@@ -161,15 +161,16 @@ const AnnounceViharModal: React.FC<Props> = ({ open, onClose, currentUser, editi
       </div>
 
       <form id="announceViharForm" onSubmit={submit} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
-        <div className="grid grid-cols-2 gap-x-3 gap-y-4 items-end">
-          <div>
+        {/* the date's column is a little wider, so DD/MM/YYYY is never cut on a narrow phone */}
+        <div className="grid grid-cols-[1.2fr_1fr] gap-x-3 gap-y-4 items-end">
+          <div className="min-w-0">
             <label className={label}>Date</label>
-            <DateInputDMY required aria-label="Vihar date" className="w-full h-12 px-4 rounded-field bg-white ring-1 ring-inset ring-line font-medium text-[16px]"
-              value={data.date} onChange={v => { set({ date: v }); window.setTimeout(() => timeRef.current?.focus(), 50); }} />
+            <DateInputDMY required aria-label="Vihar date" className="w-full h-12 px-3 rounded-field bg-white ring-1 ring-inset ring-line font-medium text-[16px]"
+              value={data.date} onChange={v => set({ date: v })} />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className={label}>Time</label>
-            <input ref={timeRef} type="time" required className={field} value={data.time} onChange={e => set({ time: e.target.value })} />
+            <TimeField title="Vihar time" className={field.replace('px-4', 'px-3')} value={data.time} onChange={v => set({ time: v })} />
           </div>
         </div>
 

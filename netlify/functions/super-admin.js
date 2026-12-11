@@ -11,6 +11,8 @@ import { whatsappAdmin } from './_shared/whatsappAdmin.js';
 //   { action: 'pending' }           -> pending Captain requests (never includes the stored password)
 //   { action: 'stats' }             -> per-organisation activity for the orgs in scope, each with its Captain
 //   { action: 'reject', id }        -> marks a pending request rejected
+//   { action: 'save_template', key, text } -> saves one WhatsApp message for this site's brand (text empty = back to the
+//                                      built-in wording); platform owner only, recorded in admin_audit_log
 //   { action: 'open_as', userId }   -> one-time sign-in token for that Captain's account ("Open as Captain"):
 //                                      Captains only, brand-scoped, never another Super Admin, recorded in
 //                                      admin_audit_log; the Captain's password is never read or changed
@@ -154,14 +156,18 @@ async function rawHandler(event) {
 
             // Everything the Super Admin dashboard shows, in one request (scope, pending requests, groups + Captains)
             case 'dashboard': {
-                const [pending, stats, totals, periods] = await Promise.all([
+                const [pending, stats, totals, periods, templates] = await Promise.all([
                     pendingRequests(sb, scope),
                     orgStatsWithCaptains(sb, scope),
                     scope.owner ? platformTotals(sb) : Promise.resolve(null),
                     viharPeriods(sb, scope),
+                    savedTemplates(sb, scope),
                 ]);
-                return ok({ scope: { email: user.email, all: scope.all, brands: scope.brands, owner: !!scope.owner }, pending, stats, totals, viharPeriods: periods });
+                return ok({ scope: { email: user.email, all: scope.all, brands: scope.brands, owner: !!scope.owner }, pending, stats, totals, viharPeriods: periods, templates });
             }
+
+            case 'save_template':
+                return ok({ templates: await saveTemplate(sb, user, scope, body) });
 
             case 'open_as': {
                 if (!body.userId) throw new HttpError(400, 'userId is required');
@@ -226,6 +232,42 @@ async function rawHandler(event) {
     } catch (err) {
         return errorResponse(err);
     }
+}
+
+// WhatsApp messages edited in Super Admin (scripts/message_templates.sql). Each site reads and saves only its own brand.
+const TEMPLATE_KEYS = ['review', 'activity_reminder', 'captain_approved', 'sevak_login', 'sevak_reminder', 'vihar_entry', 'route'];
+const TEMPLATE_MAX = 1500;
+
+// The one brand the request is about: requireAdmin has already narrowed the scope to the site's brand
+const templateBrand = (scope) => (!scope.all && scope.brands.length === 1 ? scope.brands[0] : null);
+
+// -> { key: text } for the changed messages, or null when they can't be read (the page then keeps the built-in ones)
+async function savedTemplates(sb, scope) {
+    const brand = templateBrand(scope);
+    if (!brand) return null;
+    const { data, error } = await sb.from('message_templates').select('key, body').eq('brand', brand);
+    return error ? null : Object.fromEntries((data || []).map((r) => [r.key, r.body]));
+}
+
+async function saveTemplate(sb, user, scope, body) {
+    if (!scope.owner) throw new HttpError(403, 'Only the platform owner can edit these messages.');
+    const brand = templateBrand(scope);
+    if (!brand) throw new HttpError(400, 'Open Super Admin on the vSeva or SSG site to edit its messages.');
+    if (!TEMPLATE_KEYS.includes(body.key)) throw new HttpError(400, 'Unknown message.');
+    const text = typeof body.text === 'string' ? body.text.replace(/\r\n/g, '\n').trim() : '';
+    if (text.length > TEMPLATE_MAX) throw new HttpError(400, `The message is too long (${TEMPLATE_MAX} characters at most).`);
+    const { error } = text
+        ? await sb.from('message_templates').upsert({ brand, key: body.key, body: text, updated_at: new Date().toISOString(), updated_by: user.email })
+        : await sb.from('message_templates').delete().eq('brand', brand).eq('key', body.key);
+    if (error) {
+        if (/message_templates/.test(error.message || '') && /(does not exist|schema cache)/.test(error.message)) throw new HttpError(503, 'Saving is not switched on yet: the message_templates database script has to be run first.');
+        throw error;
+    }
+    const { error: auditError } = await sb.from('admin_audit_log').insert({
+        actor_id: user.id, actor_email: user.email, action: text ? 'message_template_saved' : 'message_template_reset', detail: { brand, key: body.key },
+    });
+    if (auditError) console.warn('[super-admin] template change not recorded:', auditError.message);
+    return (await savedTemplates(sb, scope)) || {};
 }
 
 const ok = (payload) => ({ statusCode: 200, body: JSON.stringify(payload) });

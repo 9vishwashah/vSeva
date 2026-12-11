@@ -4,11 +4,14 @@ import {
     Check, X, MessageCircle, RefreshCw, Loader2,
     ChevronDown, ChevronUp, Users, PieChart, 
     ShieldCheck, Building2, LayoutDashboard, Lock,
-    Download, FileText, Search, ArrowUpDown, SlidersHorizontal, LogOut, LogIn, Phone
+    Download, FileText, Search, ArrowUpDown, SlidersHorizontal, LogOut, LogIn, Phone,
+    Star, Pencil,
 } from 'lucide-react';
 import { supabase } from '../services/supabase';
 import { clearAll as clearRequestCache } from '../services/requestCache';
 import ThemedSelect from '../components/ThemedSelect';
+import MessageTemplatesEditor from '../components/MessageTemplatesEditor';
+import { REVIEW_URL, messageText, setSavedTemplates, useMessageTemplates, type SavedTemplates } from '../services/messageTemplates';
 import { getViharYearStartYear } from '../services/viharYear';
 import ViharYearSelector, { ALL_TIME } from '../components/ViharYearSelector';
 import { useToast } from '../context/ToastContext';
@@ -95,6 +98,15 @@ const FILTER_FIELD = 'w-full h-11 px-4 rounded-full bg-white ring-1 ring-inset r
 // Platform a request / group belongs to, so the owner can tell SSG applicants from general vSeva ones.
 const PLATFORM_LABELS: Record<string, string> = { vseva: 'vSeva', ssg: 'SSG · Shraman Seva Group' };
 const platformOf = (brand?: string | null) => brand || 'vseva';
+
+// Opens a WhatsApp chat with the message typed in (the Super Admin still presses Send).
+// Phones: wa.me opens the WhatsApp app; computers: whatsapp:// opens WhatsApp Desktop.
+const openWhatsApp = (mobile: string, message: string) => {
+    const phone = `91${mobile}`;
+    const text = encodeURIComponent(message);
+    const onPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    window.open(onPhone ? `https://wa.me/${phone}?text=${text}` : `whatsapp://send?phone=${phone}&text=${text}`, '_blank');
+};
 const platformLabel = (brand?: string | null) => PLATFORM_LABELS[platformOf(brand)] ?? platformOf(brand).toUpperCase();
 const PlatformBadge: React.FC<{ brand?: string | null }> = ({ brand }) => {
     const isOther = platformOf(brand) !== 'vseva';
@@ -191,6 +203,9 @@ const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ currentUser }
     // What this signed-in account may see, decided by the server (never by the client).
     const [scope, setScope] = useState<{ email: string; all: boolean; brands: string[]; owner?: boolean } | null>(null);
     const [accessError, setAccessError] = useState<string | null>(null);
+    // WhatsApp messages (Review column, reminder, approval): the saved wording comes with the dashboard request
+    useMessageTemplates(false);
+    const [editMessages, setEditMessages] = useState(false);
     // Managed Organizations: search, filters and sort
     const [orgSearch, setOrgSearch] = useState('');
     const [platformFilter, setPlatformFilter] = useState('');
@@ -216,7 +231,8 @@ const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ currentUser }
 
     // Everything on this page comes from ONE request (super-admin 'dashboard': scope, pending requests, groups with
     // their Captains), so every row shows complete at once instead of Captain details arriving later.
-    const applyDashboard = (d: { scope: any; pending: any[]; stats: OrgStat[]; totals?: PlatformTotals | null; viharPeriods?: ViharPeriods | null }) => {
+    const applyDashboard = (d: { scope: any; pending: any[]; stats: OrgStat[]; totals?: PlatformTotals | null; viharPeriods?: ViharPeriods | null; templates?: SavedTemplates | null }) => {
+        if (d.templates) setSavedTemplates(d.templates);
         setPlatformTotals(d.totals || null);
         setViharPeriods(d.viharPeriods || null);
         setScope(d.scope);
@@ -400,25 +416,8 @@ const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ currentUser }
 
             showToast("Organization Approved & Created!", "success");
 
-            const siteUrl = `${BRAND.siteUrl || window.location.origin}/`;
-            // Android users get the Play Store app; iPhone and laptop users open the web app
-            const install = BRAND.playStoreUrl
-                ? `Android App ~ ${BRAND.playStoreUrl}\niPhone / Laptop ~ ${siteUrl}`
-                : `Install App ~ ${siteUrl}`;
-            const message =
-`Pranam ${req.captain_name} 🙏
-Your ${BRAND.name} Captain account has been approved ✅
-
-${install}
-
-Username: ${req.email}
-Password: ${req.mobile}
-${BRAND.docsUrl ? `
-How to use ${BRAND.name} ~ ${BRAND.docsUrl}
-` : ''}
-For Demo & Guide : ${BRAND.contact.demoContact}${BRAND.instagram ? `
-
-Connect on Instagram ${BRAND.instagram.url}` : ''}`;
+            // Wording: services/messageTemplates.ts ('captain_approved')
+            const message = messageText('captain_approved', { name: req.captain_name, group: req.vihar_group_name, username: req.email, password: req.mobile });
             const waLink = `https://wa.me/91${req.mobile}?text=${encodeURIComponent(message)}`;
             window.open(waLink, '_blank');
 
@@ -785,7 +784,14 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
 
                 {/* Current Groups / Activity Status Table */}
                 <div className="space-y-4">
-                    <h2 className="display text-2xl sm:text-[1.75rem] font-bold text-ink">Managed Organizations</h2>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="display text-2xl sm:text-[1.75rem] font-bold text-ink">Managed Organizations</h2>
+                        {scope?.owner && (
+                            <button type="button" onClick={() => setEditMessages(true)} className="inline-flex h-10 items-center gap-2 rounded-full bg-surface px-4 text-[14px] font-semibold text-ink ring-1 ring-inset ring-line hover:bg-sunken/60">
+                                <Pencil size={15} aria-hidden="true" /> Edit WhatsApp messages
+                            </button>
+                        )}
+                    </div>
 
                     {/* Search, filters and sort */}
                     <div className="bg-surface rounded-card ring-1 ring-inset ring-line p-4 md:p-5 space-y-3">
@@ -840,7 +846,7 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                     <div className="bg-surface rounded-card ring-1 ring-inset ring-line overflow-hidden">
                         {/* The rows scroll inside this box (header stays pinned), so the page around it doesn't move */}
                         <div className="overflow-auto overscroll-contain max-h-[min(70vh,640px)]">
-                            <table className="w-full min-w-[980px] table-fixed text-left text-[13px]">
+                            <table className={`w-full ${REVIEW_URL ? 'min-w-[1100px]' : 'min-w-[980px]'} table-fixed text-left text-[13px]`}>
                                 <colgroup>
                                     <col className="w-[70px]" />
                                     <col />
@@ -848,6 +854,7 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                                     <col className="w-[76px]" />
                                     <col className="w-[76px]" />
                                     <col className="w-[124px]" />
+                                    {REVIEW_URL && <col className="w-[120px]" />}
                                     <col className="w-[230px]" />
                                 </colgroup>
                                 <thead className="sticky top-0 z-10 bg-brand [&_th]:bg-brand text-ink/75 text-[11px] uppercase font-semibold tracking-wider">
@@ -858,6 +865,7 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                                         {sortHeader('sevaks', 'Sevaks', 'text-center')}
                                         {sortHeader('vihars', 'Vihars', 'text-center')}
                                         {sortHeader('activity', 'Last activity')}
+                                        {REVIEW_URL && <th className="px-3 py-2.5 text-center">Review</th>}
                                         <th className="px-3 py-2.5 text-right">Actions</th>
                                     </tr>
                                 </thead>
@@ -903,35 +911,34 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                                                         </>
                                                     ) : <span className="text-ink-3 italic">No activity</span>}
                                                 </td>
+                                                {/* Ask the Captain for a Play Store review (this app's own groups only: SSG has no listing) */}
+                                                {REVIEW_URL && (
+                                                    <td className="px-3 py-2 text-center">
+                                                        {admin?.mobile && platformOf(stat.brand) === BRAND.id ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openWhatsApp(admin.mobile, messageText('review', { name: admin.full_name || 'Captain', group: stat.org_name, vihars: stat.total_entries }))}
+                                                                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#25D366]/15 px-3 text-xs font-semibold text-[#0F6B3A] ring-1 ring-inset ring-[#25D366]/40 transition hover:bg-[#25D366]/25 active:scale-95"
+                                                                title="Ask for a Google Play review on WhatsApp"
+                                                                aria-label={`Ask ${admin.full_name || 'the Captain'} for a Google Play review on WhatsApp`}
+                                                            >
+                                                                <Star size={14} aria-hidden="true" /> Ask
+                                                            </button>
+                                                        ) : <span className="text-ink-3">-</span>}
+                                                    </td>
+                                                )}
                                                 <td className="px-3 py-2">
                                                     <div className="flex items-center justify-end gap-1.5">
                                                         {admin?.mobile && (
                                                             <>
                                                                 <button
                                                                     onClick={() => {
-                                                                        const captainName = admin.full_name || 'Captain';
-                                                                        const lastActivityDate = stat.last_updated ? new Date(stat.last_updated).toLocaleDateString() : 'None';
-                                                                        const message = [
-                                                                            '\uD83D\uDE4F Jai Jinendra \uD83D\uDE4F',
-                                                                            '',
-                                                                            `Pranam ${captainName},`,
-                                                                            '',
-                                                                            `A gentle reminder that your Captain Profile Activity is currently showing as ${lastActivityDate}.`,
-                                                                            '',
-                                                                            'Kindly request you to please update your profile by adding Vihar entries or adding Sevaks at your convenience.',
-                                                                            '',
-                                                                            'In case of any difficulty, please feel free to get in touch or use the link below for assistance:',
-                                                                            '',
-                                                                            `\uD83D\uDD17 ${BRAND.siteUrl || window.location.origin}`,
-                                                                        ].join('\n');
-                                                                        const encodedMsg = encodeURIComponent(message);
-                                                                        const phone = `91${admin.mobile}`;
-                                                                        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-                                                                        // Mobile: wa.me opens the WhatsApp app; desktop: whatsapp:// opens WhatsApp Desktop
-                                                                        const waLink = isMobile
-                                                                            ? `https://wa.me/${phone}?text=${encodedMsg}`
-                                                                            : `whatsapp://send?phone=${phone}&text=${encodedMsg}`;
-                                                                        window.open(waLink, '_blank');
+                                                                        const message = messageText('activity_reminder', {
+                                                                            name: admin.full_name || 'Captain',
+                                                                            group: stat.org_name,
+                                                                            last_activity: stat.last_updated ? new Date(stat.last_updated).toLocaleDateString() : 'None',
+                                                                        });
+                                                                        openWhatsApp(admin.mobile, message);
                                                                     }}
                                                                     className="inline-flex h-9 w-9 items-center justify-center bg-[#25D366] hover:bg-[#20bd5a] text-white rounded-full transition-transform active:scale-95"
                                                                     title="Send WhatsApp reminder"
@@ -964,7 +971,7 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                                         );
                                     }) : (
                                         <tr>
-                                            <td colSpan={7} className="p-16 text-center">
+                                            <td colSpan={REVIEW_URL ? 8 : 7} className="p-16 text-center">
                                                 {statsLoading ? (
                                                     <div className="flex flex-col items-center gap-3">
                                                         <Loader2 className="animate-spin text-info" size={28} />
@@ -986,6 +993,8 @@ Connect on Instagram ${BRAND.instagram.url}` : ''}`;
                         </div>
                     </div>
                 </div>
+
+                {scope?.owner && <MessageTemplatesEditor open={editMessages} onClose={() => setEditMessages(false)} />}
 
                 {/* Open as Captain: ask first, in the page */}
                 <Modal open={!!openAs} onClose={() => !openingAs && setOpenAs(null)} maxWidth="max-w-md" className="p-6">

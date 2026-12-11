@@ -1,5 +1,6 @@
 // The WhatsApp "Vihar Update" text sent with a Vihar (the caption under the card image, and the table's WhatsApp
-// link). Plain text only: emojis did not show on some phones, so none are used.
+// link). Its wording, per app, is in services/messageTemplates.ts ('vihar_entry') and can be edited in Super Admin.
+// Plain text only: emojis did not show on some phones, so none are used.
 //
 // Shraman Seva Group uses its own format, ending with the Acharya's name:
 //   *Vihar Update*
@@ -15,8 +16,7 @@
 import { BRAND } from '@brand';
 import { ViharEntry } from '../types';
 import { getViharYearForDate } from './viharYear';
-
-const SSG_FOOTER = 'પ.પૂ. આચાર્ય ભગવંત શ્રીમદ્ વિજય યશોવર્મસૂરીશ્વરજી મહારાજા';
+import { messageText } from './messageTemplates';
 
 const ddmmyyyy = (iso: string) => {
   const [y, m, d] = (iso || '').slice(0, 10).split('-');
@@ -48,30 +48,15 @@ export function viharNumbers(entries: ViharEntry[]): Map<number, number> {
 }
 
 export function viharUpdateText(entry: ViharEntry, opts: { viharNo?: number; sevakNames?: string[] } = {}): string {
-  const names = (opts.sevakNames || []).filter(Boolean).join(', ');
-  if (BRAND.id === 'ssg') {
-    return [
-      '*Vihar Update*',
-      '',
-      `Vihar No ${opts.viharNo ?? ''}`.trimEnd(),
-      `Date: ${ddmmyyyy(entry.vihar_date)}`,
-      `Route: ${entry.vihar_from} To ${entry.vihar_to}`,
-      `KM: ${km(entry.distance_km)}`,
-      `Sadhu: ${entry.no_sadhubhagwan || 0} | Sadhvi: ${entry.no_sadhvijibhagwan || 0} | Mumukshu: ${entry.no_mumukshu || 0}`,
-      `Sevaks: ${names || '-'}`,
-      '',
-      SSG_FOOTER,
-    ].join('\n');
-  }
-  // vSeva: its existing message, without emojis
-  return [
-    '*Vihar Update*',
-    '',
-    `Date: ${entry.vihar_date}`,
-    `Route: ${entry.vihar_from} to ${entry.vihar_to}`,
-    `Distance: ${entry.distance_km} km`,
-    `Sadhu: ${entry.no_sadhubhagwan || 0} | Sadhvi: ${entry.no_sadhvijibhagwan || 0}`,
-    '',
-    'प्रेरणादाता: प. पु. महाबोधि सुरीश्वरजी महाराजा',
-  ].join('\n');
+  return messageText('vihar_entry', {
+    vihar_no: opts.viharNo,
+    date: BRAND.id === 'ssg' ? ddmmyyyy(entry.vihar_date) : entry.vihar_date,
+    from: entry.vihar_from,
+    to: entry.vihar_to,
+    km: BRAND.id === 'ssg' ? km(entry.distance_km) : entry.distance_km,
+    sadhu: entry.no_sadhubhagwan || 0,
+    sadhvi: entry.no_sadhvijibhagwan || 0,
+    mumukshu: entry.no_mumukshu || 0,
+    sevaks: (opts.sevakNames || []).filter(Boolean).join(', ') || '-',
+  });
 }
